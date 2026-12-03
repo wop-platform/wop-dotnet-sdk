@@ -76,9 +76,12 @@ gray gate is open for the app and the app is an ISV app (`app_type=20`).
 
 ## Access Control Headers
 
-Pass `accessMode` / `apiVersion` per request for gray-release and preview routing:
+`accessMode` / `apiVersion` are for the **operations preview channel** to select a version explicitly.
+Regular merchants cannot select a version explicitly: their traffic is routed by gateway split rules,
+and normal calls must **omit** these parameters.
 
 ```csharp
+// Operations preview version selection only:
 var draft = client.BuildRequest(
     "POST", "/api/v1/orders", body, SecurityLevel.L0,
     requestId: null, subMchId: null,
@@ -92,9 +95,10 @@ var r = client.Execute(
 
 The SDK writes `x-wop-access-mode` / `x-wop-api-version` before signing and includes
 them in the `x-wop-sign` signedHeaders; when omitted, both headers are absent.
-`accessMode` accepts only `public` / `preview` (case-sensitive after trim), and
-`apiVersion` must be a positive integer; `accessMode: "preview"` requires `apiVersion`.
-Violations throw `WopException` (`WopErrorCode.Config`).
+`accessMode` accepts only `preview` (operations preview channel, case-sensitive after trim);
+any other value such as `public` is rejected. `apiVersion` must be a positive integer, and
+`accessMode: "preview"` requires `apiVersion`. Violations throw `WopException`
+(`WopErrorCode.Config`).
 
 ## Key Preparation (D12 contract)
 

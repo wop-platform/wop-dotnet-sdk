@@ -117,8 +117,9 @@ public sealed class WopClient
         BuildRequest(method, path, body, level, requestId, subMchId, accessMode: null, apiVersion: null);
 
     /// <summary>带访问控制头的出向构造（§5.1）：<paramref name="accessMode"/> 仅接受
-    /// public/preview（trim 后大小写敏感），<paramref name="apiVersion"/> 须为正整数；两者均在
-    /// 签名前写入 x-wop-access-mode / x-wop-api-version 并自动纳入 signedHeaders，null/空白 =
+    /// preview（运维预览通道，trim 后大小写敏感），<paramref name="apiVersion"/> 须为正整数；
+    /// 商户正常调用不设该参数、由网关分流规则控制。两者均在签名前写入
+    /// x-wop-access-mode / x-wop-api-version 并自动纳入 signedHeaders，null/空白 =
     /// 头缺席（行为与旧版逐字节一致）。accessMode=preview 时必须同时设置 apiVersion，违规构造即拒。</summary>
     public RequestDraft BuildRequest(string method, string path, byte[]? body, SecurityLevel level,
         string? requestId, string? subMchId, string? accessMode, int? apiVersion)

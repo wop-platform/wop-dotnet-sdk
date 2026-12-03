@@ -25,23 +25,18 @@ public class AccessControlHeaderTests
 
     // ==================== 入签位置与签名正确性 ====================
 
-    [Fact]
-    public void 访问控制头_public带版本_签名前写入_入签且签名可验()
+    [Theory]
+    [InlineData("public")]
+    [InlineData(" public ")]
+    public void 访问控制头_public_构造即拒(string mode)
     {
-        var client = Client();
-        var draft = client.BuildRequest("POST", "/api/pay", Encoding.UTF8.GetBytes("{\"k\":1}"),
-            SecurityLevel.L0, "req-001", null, "public", 3);
+        var ex = Assert.Throws<WopException>(() =>
+            Client().BuildRequest("POST", "/api/pay", Encoding.UTF8.GetBytes("{\"k\":1}"),
+                SecurityLevel.L0, "req-001", null, mode, 3));
 
-        Assert.Equal("public", draft.Headers[WopHeaders.AccessMode]);
-        Assert.Equal("3", draft.Headers[WopHeaders.ApiVersion]);
-        Assert.Equal(
-            new[]
-            {
-                "x-wop-access-mode", "x-wop-api-version", "x-wop-appkey",
-                "x-wop-content-digest", "x-wop-nonce", "x-wop-timestamp",
-            },
-            SignedNames(draft));
-        AssertSignatureValid(client, draft);
+        Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+        Assert.Contains("accessMode 仅支持 preview", ex.Message);
+        Assert.Contains("商户流量由网关分流规则控制", ex.Message);
     }
 
     [Fact]
@@ -79,15 +74,13 @@ public class AccessControlHeaderTests
     // ==================== 各自可选 ====================
 
     [Fact]
-    public void 访问控制头_仅public模式_发送并入签()
+    public void 访问控制头_仅public模式_构造即拒()
     {
-        var draft = Client().BuildRequest("GET", "/p", null, SecurityLevel.L0, null, null, "public", null);
+        var ex = Assert.Throws<WopException>(() =>
+            Client().BuildRequest("GET", "/p", null, SecurityLevel.L0, null, null, "public", null));
 
-        Assert.Equal("public", draft.Headers[WopHeaders.AccessMode]);
-        Assert.False(draft.Headers.ContainsKey(WopHeaders.ApiVersion));
-        Assert.Equal(
-            new[] { "x-wop-access-mode", "x-wop-appkey", "x-wop-nonce", "x-wop-timestamp" },
-            SignedNames(draft));
+        Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+        Assert.Contains("accessMode 仅支持 preview", ex.Message);
     }
 
     [Fact]
@@ -114,7 +107,6 @@ public class AccessControlHeaderTests
     }
 
     [Theory]
-    [InlineData(" public ", "public")]
     [InlineData(" preview ", "preview")]
     public void 访问控制头_首尾空白_trim后上行(string raw, string expected)
     {
@@ -181,7 +173,7 @@ public class AccessControlHeaderTests
         var ex = Assert.Throws<WopException>(() =>
             Client().BuildRequest("GET", "/p", null, SecurityLevel.L0, null, null, bad, 1));
         Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
-        Assert.Contains("public/preview", ex.Message);
+        Assert.Contains("accessMode 仅支持 preview", ex.Message);
     }
 
     [Theory]
@@ -191,7 +183,7 @@ public class AccessControlHeaderTests
     public void 访问控制头_非正版本_构造即拒(int bad)
     {
         var ex = Assert.Throws<WopException>(() =>
-            Client().BuildRequest("GET", "/p", null, SecurityLevel.L0, null, null, "public", bad));
+            Client().BuildRequest("GET", "/p", null, SecurityLevel.L0, null, null, "preview", bad));
         Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
         Assert.Contains("正整数", ex.Message);
     }
@@ -223,13 +215,13 @@ public class AccessControlHeaderTests
         var client = Client();
 
         var (result, response) = client.Execute(transport, "GET", "/p", null,
-            SecurityLevel.L0, "req-001", "PLF-SUB-001", "public", 1);
+            SecurityLevel.L0, "req-001", "PLF-SUB-001", "preview", 1);
 
         Assert.False(result.Ok);
         Assert.Equal(200, response.StatusCode);
         Assert.NotNull(transport.Draft);
         var draft = transport.Draft!;
-        Assert.Equal("public", draft.Headers[WopHeaders.AccessMode]);
+        Assert.Equal("preview", draft.Headers[WopHeaders.AccessMode]);
         Assert.Equal("1", draft.Headers[WopHeaders.ApiVersion]);
         Assert.Contains(WopHeaders.AccessMode, SignedNames(draft));
         Assert.Contains(WopHeaders.ApiVersion, SignedNames(draft));

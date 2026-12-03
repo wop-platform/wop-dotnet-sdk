@@ -73,9 +73,11 @@ ISV 应用（`app_type=20`）时生效。
 
 ## 访问控制头
 
-灰度发布与预览版路由可按请求传 `accessMode` / `apiVersion`：
+`accessMode` / `apiVersion` 仅供**运维预览通道**显式选版使用；普通商户不能显式指定版本，
+其流量由网关分流规则控制，正常调用**不设**这两个参数。
 
 ```csharp
+// 仅运维预览选版场景：
 var draft = client.BuildRequest(
     "POST", "/api/v1/orders", body, SecurityLevel.L0,
     requestId: null, subMchId: null,
@@ -89,9 +91,9 @@ var r = client.Execute(
 
 SDK 在签名前写入 `x-wop-access-mode` / `x-wop-api-version`，并自动纳入
 `x-wop-sign` 的 signedHeaders；不传时两个头均缺席。`accessMode` 仅接受
-`public` / `preview`（trim 后大小写敏感），`apiVersion` 必须为正整数；
-`accessMode: "preview"` 时必须同时传 `apiVersion`，违规抛 `WopException`
-（`WopErrorCode.Config`）。
+`preview`（运维预览通道，trim 后大小写敏感），传 `public` 等其他值一律拒绝；
+`apiVersion` 必须为正整数，`accessMode: "preview"` 时必须同时传 `apiVersion`，
+违规抛 `WopException`（`WopErrorCode.Config`）。
 
 ## 密钥准备（D12 分发契约）
 

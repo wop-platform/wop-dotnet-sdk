@@ -5,14 +5,11 @@ namespace Wop.Sdk;
 /// 缺席不伪造头（签的是实际发送内容）。</summary>
 internal static class AccessControlHeaders
 {
-    /// <summary>访问模式：正式（缺省）。</summary>
-    internal const string ModePublic = "public";
-
-    /// <summary>访问模式：预览（必须同时指定 apiVersion）。</summary>
+    /// <summary>访问模式：预览（运维预览通道，必须同时指定 apiVersion）。</summary>
     internal const string ModePreview = "preview";
 
     /// <summary>校验并归一化访问控制头：null/空白 → 未设置；mode trim 后大小写敏感
-    /// 仅接受 public/preview；apiVersion 必须为正整数；preview 必须同时指定版本。
+    /// 仅接受 preview；apiVersion 必须为正整数；preview 必须同时指定版本。
     /// 违规抛配置类异常（构造即拒）。</summary>
     internal static (string? Mode, int? Version) Resolve(string? accessMode, int? apiVersion)
     {
@@ -42,10 +39,10 @@ internal static class AccessControlHeaders
         {
             return null;
         }
-        if (trimmed != ModePublic && trimmed != ModePreview)
+        if (trimmed != ModePreview)
         {
             throw new WopException(WopErrorCode.Config,
-                "accessMode 仅接受 public/preview（实际 " + trimmed + "）");
+                "accessMode 仅支持 preview（运维预览通道）；商户流量由网关分流规则控制（实际 " + trimmed + "）");
         }
         return trimmed;
     }
