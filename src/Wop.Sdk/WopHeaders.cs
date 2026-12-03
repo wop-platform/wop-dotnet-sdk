@@ -14,6 +14,14 @@ public static class WopHeaders
     /// 存在即必须入签，缺席 = 应用自身身份（AC-20）。</summary>
     public const string SubMchId = "x-wop-sub-mch-id";
 
+    /// <summary>访问模式头（§5.1）：取值仅 public / preview；
+    /// 携带即必须入签，缺席按 public 处理且不伪造头。</summary>
+    public const string AccessMode = "x-wop-access-mode";
+
+    /// <summary>API 版本号头（§5.1）：值为正整数；
+    /// 携带即必须入签，缺席不伪造头。</summary>
+    public const string ApiVersion = "x-wop-api-version";
+
     /// <summary>商户请求标识透传头（wop-specs 附录 I：唯一可选透传头，恒不入签）。</summary>
     public const string RequestId = "x-wop-request-id";
 }

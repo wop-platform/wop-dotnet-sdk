@@ -71,6 +71,28 @@ SDK 在签名前写入 `x-wop-sub-mch-id`，并自动纳入 `x-wop-sign` 的 sig
 请求头集合与签名与旧版逐字节一致（AC-20）。该头仅在网关子商户灰度放行且应用为
 ISV 应用（`app_type=20`）时生效。
 
+## 访问控制头
+
+灰度发布与预览版路由可按请求传 `accessMode` / `apiVersion`：
+
+```csharp
+var draft = client.BuildRequest(
+    "POST", "/api/v1/orders", body, SecurityLevel.L0,
+    requestId: null, subMchId: null,
+    accessMode: "preview", apiVersion: 3);
+// 或一站式调用：
+var r = client.Execute(
+    "POST", "/api/v1/orders", body, SecurityLevel.L0,
+    requestId: null, subMchId: null,
+    accessMode: "preview", apiVersion: 3);
+```
+
+SDK 在签名前写入 `x-wop-access-mode` / `x-wop-api-version`，并自动纳入
+`x-wop-sign` 的 signedHeaders；不传时两个头均缺席。`accessMode` 仅接受
+`public` / `preview`（trim 后大小写敏感），`apiVersion` 必须为正整数；
+`accessMode: "preview"` 时必须同时传 `apiVersion`，违规抛 `WopException`
+（`WopErrorCode.Config`）。
+
 ## 密钥准备（D12 分发契约）
 
 密钥入参为字符串（PEM 或 Base64 单行），SDK 内部解析；解析失败返回配置类**明确**错误（帮助集成自查）。

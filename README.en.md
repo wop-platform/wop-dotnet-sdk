@@ -74,6 +74,28 @@ app's own identity: the header is absent and the header set/signature are byte-i
 to earlier versions (AC-20). The header takes effect only when the gateway sub-merchant
 gray gate is open for the app and the app is an ISV app (`app_type=20`).
 
+## Access Control Headers
+
+Pass `accessMode` / `apiVersion` per request for gray-release and preview routing:
+
+```csharp
+var draft = client.BuildRequest(
+    "POST", "/api/v1/orders", body, SecurityLevel.L0,
+    requestId: null, subMchId: null,
+    accessMode: "preview", apiVersion: 3);
+// or one-shot:
+var r = client.Execute(
+    "POST", "/api/v1/orders", body, SecurityLevel.L0,
+    requestId: null, subMchId: null,
+    accessMode: "preview", apiVersion: 3);
+```
+
+The SDK writes `x-wop-access-mode` / `x-wop-api-version` before signing and includes
+them in the `x-wop-sign` signedHeaders; when omitted, both headers are absent.
+`accessMode` accepts only `public` / `preview` (case-sensitive after trim), and
+`apiVersion` must be a positive integer; `accessMode: "preview"` requires `apiVersion`.
+Violations throw `WopException` (`WopErrorCode.Config`).
+
 ## Key Preparation (D12 contract)
 
 Keys are passed as strings (PEM or single-line Base64) and parsed inside the SDK;
