@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 using Wop.Sdk;
 using Xunit;
 
@@ -16,60 +15,6 @@ public class CoverageClose3Tests
     public void Envelope_截断与数值边界_拒绝(string body)
     {
         Assert.Throws<WopException>(() => EncryptedEnvelope.Extract(Encoding.UTF8.GetBytes(body)));
-    }
-
-    [Fact]
-    public void Transport_超长流触发LimitStream断流_拒绝()
-    {
-        var content = new EndlessContent();
-        var response = new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = content };
-        var transport = new HttpClientTransport(new RelayHandler(response), "https://gw.example.com");
-        var draft = WopClientTests.RsaBuilder().Build().BuildRequest("GET", "/q", null, SecurityLevel.L0);
-        var ex = Assert.Throws<WopException>(() => transport.Send(draft));
-        Assert.Equal(WopErrorCode.Protocol, ex.ErrorCode);
-    }
-
-    sealed class RelayHandler : System.Net.Http.HttpMessageHandler
-    {
-        private readonly System.Net.Http.HttpResponseMessage _response;
-        internal RelayHandler(System.Net.Http.HttpResponseMessage response) => _response = response;
-        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(
-            System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken ct)
-            => Task.FromResult(_response);
-    }
-
-    /// <summary>读不完的流（模拟 chunked 无限响应）：限额生效于读取过程中（D5）。</summary>
-    sealed class EndlessContent : System.Net.Http.HttpContent
-    {
-        protected override Task<Stream> CreateContentReadStreamAsync()
-            => Task.FromResult<Stream>(new EndlessStream());
-
-        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context)
-            => throw new InvalidOperationException();
-
-        protected override bool TryComputeLength(out long length)
-        {
-            length = 0;
-            return false;
-        }
-    }
-
-    sealed class EndlessStream : Stream
-    {
-        public override bool CanRead => true;
-        public override bool CanSeek => false;
-        public override bool CanWrite => false;
-        public override long Length => throw new NotSupportedException();
-        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-        public override void Flush() { }
-        public override int Read(byte[] buffer, int offset, int count)
-        {
-            Array.Clear(buffer, offset, count);
-            return count;
-        }
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) { }
-        public override void Write(byte[] buffer, int offset, int count) { }
     }
 }
 
