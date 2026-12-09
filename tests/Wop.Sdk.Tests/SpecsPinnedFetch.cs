@@ -40,7 +40,10 @@ internal static class SpecsPinnedFetch
                         $"wop-specs {src} sha256 mismatch：期望 {sha} 实得 {digest}；向量升级须先合 wop-specs PR 再同步钉版");
                 }
                 Directory.CreateDirectory(cacheDir);
-                File.WriteAllBytes(cached, data);
+                // net8.0/net9.0 两个测试进程会并发跑本初始化器：先写临时文件再原子替换，避免读到半截
+                var tmp = $"{cached}.{Environment.ProcessId}.tmp";
+                File.WriteAllBytes(tmp, data);
+                File.Move(tmp, cached, overwrite: true);
             }
             // 测试按 AppContext.BaseDirectory/fixtures 读取；缓存落仓内，dotnet clean 后仍可离线命中
             Directory.CreateDirectory(outDir);
