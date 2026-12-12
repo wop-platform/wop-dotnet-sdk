@@ -79,7 +79,14 @@ internal static class ConfigValidator
             raw.Transport);
     }
 
-    /// <summary>K20：HTTPS 绝对 URL，拒绝 query/fragment。</summary>
+    /// <summary>
+    /// http 明文唯一放行的回环主机：只认三个规范写法（K20）。
+    /// 放行面刻意做小——不认 127.0.0.2、127.1 等变体，也不做 DNS 解析：
+    /// 判据若取决于域名解析结果，安全边界就随运行环境漂移。
+    /// </summary>
+    private static readonly string[] LoopbackHosts = { "localhost", "127.0.0.1", "::1" };
+
+    /// <summary>K20：HTTPS 绝对 URL（回环主机允许 http），拒绝 query/fragment。</summary>
     internal static string ValidateGatewayUrl(string value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -92,9 +99,14 @@ internal static class ConfigValidator
         {
             throw Config(fieldName + " 不是合法 URL: " + trimmed);
         }
-        if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        // Uri.Host 对 IPv6 字面量的形态随 TFM 而异（可能带方括号），统一剥括号后比对
+        var bareHost = uri.Host.Trim('[', ']').ToLowerInvariant();
+        var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+        var isPlainLoopback = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && Array.IndexOf(LoopbackHosts, bareHost) >= 0;
+        if (!isHttps && !isPlainLoopback)
         {
-            throw Config(fieldName + " 须为 HTTPS 绝对 URL: " + trimmed);
+            throw Config(fieldName + " 须为 HTTPS 绝对 URL（仅 localhost / 127.0.0.1 / [::1] 允许 http）: " + trimmed);
         }
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
@@ -116,7 +128,9 @@ internal static class ConfigValidator
         }
 
         var portPart = uri.IsDefaultPort ? "" : ":" + uri.Port;
-        var normalized = "https://" + uri.Host.ToLowerInvariant() + portPart + path;
+        // IPv6 字面量拼回绝对 URL 须带方括号；uri.Host 是否已带括号随 TFM 而异，故先去后补
+        var literalHost = bareHost.Contains(':') ? "[" + bareHost + "]" : bareHost;
+        var normalized = uri.Scheme.ToLowerInvariant() + "://" + literalHost + portPart + path;
         return normalized;
     }
 
