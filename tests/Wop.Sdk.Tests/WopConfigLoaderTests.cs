@@ -103,6 +103,30 @@ public class WopConfigLoaderTests
         Assert.Contains("须为 HTTPS", ex.Message);
     }
 
+    [Theory]
+    [InlineData("http://localhost:8080/gateway/", "http://localhost:8080/gateway")]
+    [InlineData("HTTP://127.0.0.1:8080/gateway", "http://127.0.0.1:8080/gateway")]
+    [InlineData("http://[::1]:8080/gateway", "http://[::1]:8080/gateway")]
+    public void Load_回环主机http_放行且scheme原样保留(string serverRoot, string expected)
+    {
+        // 缓存按路径命中，循环改写同一文件须先清缓存才能读到新内容
+        WopConfigLoader.ClearCache();
+        var cfg = WopConfigLoader.Load(WriteTempConfig(ValidConfigJson(serverRoot)));
+        Assert.Equal(expected, cfg.ServerRoot);
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.2/gateway")]
+    [InlineData("http://localhost./gateway")]
+    [InlineData("http://[::2]/gateway")]
+    public void Load_回环之外的明文主机_拒绝(string serverRoot)
+    {
+        WopConfigLoader.ClearCache();
+        var ex = Assert.Throws<WopException>(() =>
+            WopConfigLoader.Load(WriteTempConfig(ValidConfigJson(serverRoot))));
+        Assert.Contains("须为 HTTPS 绝对 URL", ex.Message);
+    }
+
     [Fact]
     public void Load_serverRoot含query_拒绝()
     {
