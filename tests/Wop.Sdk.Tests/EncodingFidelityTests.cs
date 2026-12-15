@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -39,6 +40,8 @@ public class EncodingFidelityTests
         yield return new object[] { "V9", 0.0000001m, "0.0000001" };
         yield return new object[] { "V10", 1E+21m, "1000000000000000000000" };
         yield return new object[] { "V11", 1234567890123456789L, "1234567890123456789" };
+        yield return new object[] { "float", 0.1f, "0.1" };
+        yield return new object[] { "Half", (Half)0.1f, "0.1" };
         yield return new object[] { "DateTime Unspecified", new DateTime(2026, 12, 15, 17, 0, 0, DateTimeKind.Unspecified), "\"2026-12-15 17:00:00\"" };
         yield return new object[] { "DateTime Unspecified ms", new DateTime(2026, 12, 15, 17, 0, 0, DateTimeKind.Unspecified).AddTicks(1_234_567), "\"2026-12-15 17:00:00.123\"" };
         yield return new object[] { "DateTime Utc", new DateTime(2026, 12, 15, 9, 0, 0, DateTimeKind.Utc), "\"2026-12-15 17:00:00\"" };
@@ -150,6 +153,12 @@ public class EncodingFidelityTests
             JsonSerializer.Deserialize<TimeSpan>("\"01:00:00\"", RequestBody.EncodeOptions));
         Assert.Throws<NotSupportedException>(() =>
             JsonSerializer.Deserialize<TimeOnly>("\"17:00:00\"", RequestBody.EncodeOptions));
+        Assert.Throws<NotSupportedException>(() =>
+            JsonSerializer.Deserialize<float>("1.5", RequestBody.EncodeOptions));
+        Assert.Throws<NotSupportedException>(() =>
+            JsonSerializer.Deserialize<Half>("1.5", RequestBody.EncodeOptions));
+        Assert.Throws<NotSupportedException>(() =>
+            JsonSerializer.Deserialize<BigInteger>("1", RequestBody.EncodeOptions));
     }
 
     [Fact]
@@ -175,6 +184,9 @@ public class EncodingFidelityTests
         yield return new object[] { float.NaN };
         yield return new object[] { float.PositiveInfinity };
         yield return new object[] { float.NegativeInfinity };
+        yield return new object[] { Half.NaN };
+        yield return new object[] { Half.PositiveInfinity };
+        yield return new object[] { Half.NegativeInfinity };
     }
 
     [Theory]
@@ -211,7 +223,7 @@ public class EncodingFidelityTests
         AssertConfigErrorBeforeSigning(body);
     }
 
-    sealed class RecordingTransport : IWopTransport
+    internal sealed class RecordingTransport : IWopTransport
     {
         public int Calls;
 
@@ -223,7 +235,7 @@ public class EncodingFidelityTests
     }
 
     /// <summary>签名探针：SM2 签名从注入随机源取 k，读取次数即签名器被调用的次数。</summary>
-    sealed class CountingRandom : SecureRandom
+    internal sealed class CountingRandom : SecureRandom
     {
         public int Draws;
 
@@ -246,7 +258,7 @@ public class EncodingFidelityTests
         }
     }
 
-    static void AssertConfigErrorBeforeSigning(object body)
+    internal static void AssertConfigErrorBeforeSigning(object body)
     {
         var random = new CountingRandom();
         var transport = new RecordingTransport();

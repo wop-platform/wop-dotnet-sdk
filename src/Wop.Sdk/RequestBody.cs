@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -15,13 +16,18 @@ internal static class RequestBody
 
     static JsonSerializerOptions CreateEncodeOptions()
     {
-        var options = new JsonSerializerOptions();
+        var options = new JsonSerializerOptions { IncludeFields = true };
         options.Converters.Add(new DateTimeConverter());
         options.Converters.Add(new DateTimeOffsetConverter());
+        options.Converters.Add(new BigIntegerConverter());
+        options.Converters.Add(new FloatConverter());
         options.Converters.Add(new RejectConverter<TimeSpan>());
 #if NET6_0_OR_GREATER
         options.Converters.Add(new DateOnlyConverter());
+        options.Converters.Add(new HalfConverter());
         options.Converters.Add(new RejectConverter<TimeOnly>());
+#else
+        options.Converters.Add(RejectTimeOnlyByName.Instance);
 #endif
         return options;
     }
@@ -45,7 +51,11 @@ internal static class RequestBody
         {
             return JsonSerializer.SerializeToUtf8Bytes(body, EncodeOptions);
         }
-        catch (Exception e) when (e is JsonException or NotSupportedException or ArgumentException)
+        // 致命异常与调用方主动取消不属于「body 无法编码」，原样上抛
+        catch (Exception e) when (e is not WopException
+                                   and not OperationCanceledException
+                                   and not OutOfMemoryException
+                                   and not StackOverflowException)
         {
             throw new WopException(WopErrorCode.Config, "body 无法序列化为 JSON：" + e.Message);
         }
@@ -86,18 +96,6 @@ internal static class RequestBody
             writer.WritePropertyName(FormatInstant(value.ToOffset(PlatformOffset).DateTime));
     }
 
-    sealed class RejectConverter<T> : JsonConverter<T>
-    {
-        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
-            throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
-
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
-            throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
-
-        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
-            throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
-    }
-
 #if NET6_0_OR_GREATER
     sealed class DateOnlyConverter : JsonConverter<DateOnly>
     {
@@ -110,5 +108,94 @@ internal static class RequestBody
         public override void WriteAsPropertyName(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options) =>
             writer.WritePropertyName(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
+
+    /// <summary>System.Text.Json 把非有限 Half 的键写成 "NaN" 等字符串；这里在值位置与键位置统一拒绝，
+    /// 有限值仍由内置转换器写出。</summary>
+    sealed class HalfConverter : JsonConverter<Half>
+    {
+        static readonly JsonConverter<Half> BuiltIn = (JsonConverter<Half>)JsonSerializerOptions.Default.GetConverter(typeof(Half));
+
+        public override Half Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException("请求体编码器只写不读");
+
+        public override void Write(Utf8JsonWriter writer, Half value, JsonSerializerOptions options)
+        {
+            if (Half.IsNaN(value) || Half.IsInfinity(value)) throw Reject();
+            BuiltIn.Write(writer, value, options);
+        }
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, Half value, JsonSerializerOptions options)
+        {
+            if (Half.IsNaN(value) || Half.IsInfinity(value)) throw Reject();
+            BuiltIn.WriteAsPropertyName(writer, value, options);
+        }
+
+        static NotSupportedException Reject() => new("Half 的 NaN 与无穷没有平台契约 JSON 表示；");
+    }
+#else
+    /// <summary>netstandard2.0 编译不出 TimeOnly：按运行时类型识别并拒绝，与 net8.0 资产同一契约。</summary>
+    internal sealed class RejectTimeOnlyByName : JsonConverterFactory
+    {
+        internal static readonly RejectTimeOnlyByName Instance = new();
+
+        public override bool CanConvert(Type typeToConvert) =>
+            typeToConvert.FullName == "System.TimeOnly" && typeToConvert.Assembly == typeof(object).Assembly;
+
+        public override JsonConverter CreateConverter(Type typeToConvert, JsonSerializerOptions options) =>
+            (JsonConverter)Activator.CreateInstance(typeof(RejectConverter<>).MakeGenericType(typeToConvert));
+    }
 #endif
+
+    /// <summary>System.Text.Json 把非有限 float 的键写成 "NaN" 等字符串；值位置内置写入已拒绝非有限值，
+    /// 这里只守键位置，有限值仍由内置转换器写出。</summary>
+    sealed class FloatConverter : JsonConverter<float>
+    {
+        static readonly JsonConverter<float> BuiltIn = (JsonConverter<float>)JsonSerializerOptions.Default.GetConverter(typeof(float));
+
+        public override float Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException("请求体编码器只写不读");
+
+        public override void Write(Utf8JsonWriter writer, float value, JsonSerializerOptions options) =>
+            BuiltIn.Write(writer, value, options);
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, float value, JsonSerializerOptions options)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value))
+            {
+                throw new NotSupportedException("float 的 NaN 与无穷没有平台契约 JSON 表示；");
+            }
+            BuiltIn.WriteAsPropertyName(writer, value, options);
+        }
+    }
+
+    /// <summary>默认反射编码把 BigInteger 拆成 IsZero、Sign 等属性对象，数值丢失；这里输出十进制数字串，
+    /// 作字典键时输出同一文本。</summary>
+    sealed class BigIntegerConverter : JsonConverter<BigInteger>
+    {
+        static string Digits(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
+
+        public override BigInteger Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException("请求体编码器只写不读");
+
+        public override void Write(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options) =>
+            writer.WriteRawValue(Digits(value));
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(Digits(value));
+    }
+
+    sealed class RejectConverter<T> : JsonConverter<T>
+    {
+        const string NoContract = " 没有平台契约 JSON 表示";
+
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            throw new NotSupportedException(typeof(T).Name + NoContract);
+
+        // 序列化器会在本句后追加「The unsupported member type …」定位信息
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            throw new NotSupportedException(typeof(T).Name + NoContract + "；");
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            throw new NotSupportedException(typeof(T).Name + NoContract + "；");
+    }
 }
