@@ -142,8 +142,8 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 |----------|----------|
 | `decimal` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
 | `double`、`float` | 标准库最短往返表示，可带指数 |
-| `DateTime`、`DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`；亚秒非零追加 `.SSS`（毫秒，更细部分截断）。带时区的值换算到 +08:00 墙钟；`DateTimeKind.Unspecified` 按 +08:00 墙钟原样输出 |
-| `DateOnly` | `"yyyy-MM-dd"`（net8.0 目标） |
+| `DateTime`、`DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`；亚秒非零追加 `.SSS`（毫秒，更细部分截断）。带时区的值换算到 +08:00 墙钟；`DateTimeKind.Unspecified` 按 +08:00 墙钟原样输出。作字典键时同形态 |
+| `DateOnly` | `"yyyy-MM-dd"`（net8.0 目标，字典键同形态） |
 | `null`、空对象、空数组 | 原样输出 `null`、`{}`、`[]` |
 | 非有限浮点、循环引用、`TimeSpan`、`TimeOnly`、不支持的类型 | 构造请求时抛 `WopException`（`WopErrorCode.Config`） |
 

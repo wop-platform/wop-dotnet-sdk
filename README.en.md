@@ -148,8 +148,8 @@ Object encoding follows the platform contract (Appendix O6):
 |------------|---------------------|
 | `decimal` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
 | `double`, `float` | standard shortest round-trip representation, exponent allowed |
-| `DateTime`, `DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`; append `.SSS` when the sub-second part is non-zero (milliseconds, finer part truncated). Zoned values convert to the +08:00 wall clock; `DateTimeKind.Unspecified` is written as-is on the +08:00 wall clock |
-| `DateOnly` | `"yyyy-MM-dd"` (net8.0 target) |
+| `DateTime`, `DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`; append `.SSS` when the sub-second part is non-zero (milliseconds, finer part truncated). Zoned values convert to the +08:00 wall clock; `DateTimeKind.Unspecified` is written as-is on the +08:00 wall clock. Dictionary keys use the same form |
+| `DateOnly` | `"yyyy-MM-dd"` (net8.0 target; dictionary keys use the same form) |
 | `null`, empty object, empty array | written as-is: `null`, `{}`, `[]` |
 | non-finite floats, reference cycles, `TimeSpan`, `TimeOnly`, unsupported types | `WopException` (`WopErrorCode.Config`) while the request is built |
 

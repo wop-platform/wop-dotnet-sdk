@@ -17,7 +17,8 @@
 `DateTime` 与 `DateTimeOffset` 输出 `yyyy-MM-dd HH:mm:ss`；亚秒非零时追加 `.SSS`
 （取毫秒，更细的 tick 截断）。带时区的值（`DateTime` Kind=Utc/Local、任意 `DateTimeOffset`）
 换算到 +08:00 墙钟；`DateTime` Kind=Unspecified 原样输出其字段。`DateOnly` 输出 `yyyy-MM-dd`
-（`NET6_0_OR_GREATER` 编译）。换算越界（如 `DateTime.MaxValue` Utc）由 `ToOffset` 抛
+（`NET6_0_OR_GREATER` 编译）。字典键经 `WriteAsPropertyName` 走同一形态，不因注册了
+自定义转换器而退化为 `Config` 错误。换算越界（如 `DateTime.MaxValue` Utc）由 `ToOffset` 抛
 `ArgumentOutOfRangeException`，按 `ArgumentException` 归入 `Config`。
 
 ### 数值（O6.1 / O6.2）

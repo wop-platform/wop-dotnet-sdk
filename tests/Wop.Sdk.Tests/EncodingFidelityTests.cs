@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Org.BouncyCastle.Security;
 using Wop.Sdk;
 using Xunit;
 
@@ -10,6 +11,9 @@ using Xunit;
 public class EncodingFidelityTests
 {
     static WopClient Client() => WopClientTests.RsaBuilder().Build();
+
+    static string Wire(object body) =>
+        Encoding.UTF8.GetString(Client().BuildRequest("POST", "/api/vec", body, SecurityLevel.L0).WireBody!);
 
     static string Sha256Header(byte[] data) =>
         "sha-256 " + Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
@@ -107,7 +111,24 @@ public class EncodingFidelityTests
     }
 
     [Fact]
-    public void 二进制浮点_最短往返读回相等()
+    public void 字典键_同契约编码()
+    {
+        Assert.Equal(
+            "{\"2026-12-15 17:00:00\":1}",
+            Wire(new Dictionary<DateTimeOffset, int> { [new DateTimeOffset(2026, 12, 15, 9, 0, 0, TimeSpan.Zero)] = 1 }));
+        Assert.Equal(
+            "{\"2026-12-15 17:00:00.123\":2}",
+            Wire(new Dictionary<DateTime, int>
+            {
+                [new DateTime(2026, 12, 15, 17, 0, 0, DateTimeKind.Unspecified).AddTicks(1_230_000)] = 2,
+            }));
+        Assert.Equal(
+            "{\"2026-12-15\":3}",
+            Wire(new Dictionary<DateOnly, int> { [new DateOnly(2026, 12, 15)] = 3 }));
+    }
+
+    [Fact]
+    public void 二进制浮点_往返读回相等()
     {
         var draft = Client().BuildRequest("POST", "/api/f", new { value = 0.1d }, SecurityLevel.L0);
 
@@ -172,6 +193,7 @@ public class EncodingFidelityTests
     {
         yield return new object[] { TimeSpan.FromHours(1) };
         yield return new object[] { new { span = TimeSpan.FromHours(1) } };
+        yield return new object[] { new Dictionary<TimeSpan, int> { [TimeSpan.Zero] = 1 } };
         yield return new object[] { new TimeOnly(17, 0, 0) };
         yield return new object[] { new { time = new TimeOnly(17, 0, 0) } };
         yield return new object[] { typeof(int) };
@@ -200,20 +222,50 @@ public class EncodingFidelityTests
         }
     }
 
+    /// <summary>签名探针：SM2 签名从注入随机源取 k，读取次数即签名器被调用的次数。</summary>
+    sealed class CountingRandom : SecureRandom
+    {
+        public int Draws;
+
+        public override void NextBytes(byte[] bytes)
+        {
+            Draws++;
+            base.NextBytes(bytes);
+        }
+
+        public override void NextBytes(byte[] bytes, int off, int len)
+        {
+            Draws++;
+            base.NextBytes(bytes, off, len);
+        }
+
+        public override void NextBytes(Span<byte> buffer)
+        {
+            Draws++;
+            base.NextBytes(buffer);
+        }
+    }
+
     static void AssertConfigErrorBeforeSigning(object body)
     {
+        var random = new CountingRandom();
         var transport = new RecordingTransport();
-        var client = WopClientTests.RsaBuilder().Build(transport);
+        var client = WopClientTests.Sm2Builder().WithRandom(random).Build(transport);
+        client.BuildRequest("POST", "/p", new { ok = 1 }, SecurityLevel.L0);
+        Assert.True(random.Draws > 0);
+        random.Draws = 0;
 
         var execute = Assert.Throws<WopException>(
             () => client.Execute("POST", "/p", body, SecurityLevel.L0));
         Assert.Equal(WopErrorCode.Config, execute.ErrorCode);
         Assert.Contains("body 无法序列化为 JSON", execute.Message);
         Assert.Equal(0, transport.Calls);
+        Assert.Equal(0, random.Draws);
 
         var build = Assert.Throws<WopException>(
             () => client.BuildRequest("POST", "/p", body, SecurityLevel.L0));
         Assert.Equal(WopErrorCode.Config, build.ErrorCode);
         Assert.Equal(0, transport.Calls);
+        Assert.Equal(0, random.Draws);
     }
 }

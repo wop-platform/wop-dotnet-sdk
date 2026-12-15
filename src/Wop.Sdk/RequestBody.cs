@@ -69,6 +69,9 @@ internal static class RequestBody
 
         public override void Write(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) =>
             writer.WriteStringValue(FormatInstant(value));
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, DateTime value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(FormatInstant(value));
     }
 
     sealed class DateTimeOffsetConverter : JsonConverter<DateTimeOffset>
@@ -78,6 +81,9 @@ internal static class RequestBody
 
         public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
             writer.WriteStringValue(FormatInstant(value.ToOffset(PlatformOffset).DateTime));
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(FormatInstant(value.ToOffset(PlatformOffset).DateTime));
     }
 
     sealed class RejectConverter<T> : JsonConverter<T>
@@ -86,6 +92,9 @@ internal static class RequestBody
             throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
+            throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
             throw new NotSupportedException(typeof(T).Name + " 没有平台契约 JSON 表示");
     }
 
@@ -97,6 +106,9 @@ internal static class RequestBody
 
         public override void Write(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options) =>
             writer.WriteStringValue(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options) =>
+            writer.WritePropertyName(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
     }
 #endif
 }
