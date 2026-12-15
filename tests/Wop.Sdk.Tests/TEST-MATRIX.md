@@ -29,13 +29,14 @@
 | S18 | 商户跑向量自测确认 SDK 未被篡改 | F8/A1/A2 | 字节漂移 → 网关互通失败 | `VectorConformanceTests`（fixture 全量+哨兵） | —（fixture 属单测层，Gherkin 不重复） |
 | S19 | 大响应体防失控读（11MB 流式限额） | D4 | 整体缓冲 → OOM | `Transport_超长流触发LimitStream断流` | — |
 | S20 | 平台响应容忍未知字段/字符串感知边界 | D3 | 解析器误判 → 拒合法响应 | `Envelope_未知字段内结构字符_不误判` ×4 | — |
+| S21 | 商户用 DTO/record/集合作请求 body（SDK 本地编码 JSON） | F2/F4 | 编码口径错 → digest/签名与线上字节错位 | `DtoBodyTests`（11 例：归一三分类、独立 SHA-256、L2 往返、编码失败） | —（本地编码属单测层，Gherkin 不重复） |
 
 ## 2. 矩阵覆盖完整性核对（条款 → 测试反向核对）
 
 - F1 套件：S1–S3（含 TS/PHP 不适用项，.NET 双族全支持）
-- F2 canonical：S4/S6（Java-URLEncoder 语义由 `CanonicalAndSignHeaderTests` + 向量钉死）
+- F2 canonical：S4/S6/S21（Java-URLEncoder 语义由 `CanonicalAndSignHeaderTests` + 向量钉死）
 - F3 sign：S4/S11
-- F4 digest：S4/S5/S12/S13
+- F4 digest：S4/S5/S12/S13/S21
 - F5 信封：S8/S10
 - F6 入向管线：S9–S13/S15/S16
 - F7 线上字节：S14（+ `VectorConformanceTests` 全量）
@@ -44,4 +45,4 @@
 - D1 尾随位：S14（+ `TrailingBitAndSkipStringTests` 7/7 对拍 Go Strict）
 - D2/D3/D4：S5/S12、S20、S19
 - I1–I7：S4(I1)/S9(I2)/S10(I3)/I4(xUnit)/S13(I5)/I6(S3)/S11(I7)
-- 概念 API 四入口：S4–S8（BuildRequest）、S9–S14（VerifyResponse）、S15/S16（VerifyCallback）、S17（Execute）
+- 概念 API 四入口：S4–S8/S21（BuildRequest）、S9–S14（VerifyResponse）、S15/S16（VerifyCallback）、S17/S21（Execute）

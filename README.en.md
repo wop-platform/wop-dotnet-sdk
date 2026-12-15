@@ -119,6 +119,31 @@ Error handling (I7 fuzzing discipline):
   ("签名验证失败" / signature verification failed), decryption `DECRYPT_FAILED` ("解密失败" /
   decryption failed) — GCM tag failure / wrong key / DEK unwrap failure share one message
 
+## Request Body Input (DTO / raw / no body)
+
+Every body overload of `BuildRequest` and `Execute` has an `object? body` twin. The SDK normalizes the
+argument to wire bytes locally, then the existing signing, digest and encryption pipeline runs unchanged:
+
+| Input | Handling | Wire body |
+|-------|----------|-----------|
+| `null`, `byte[0]`, `""` | no body | empty (`x-wop-content-digest` header absent, D2) |
+| `byte[]`, `string` | raw | the bytes; a string is sent as UTF-8 text, never JSON-quoted |
+| DTO, `record`, anonymous object, collection | `System.Text.Json` | UTF-8 JSON |
+
+```csharp
+var draft = client.BuildRequest("POST", "/api/v1/pay",
+    new { orderNo = "20260829001", amount = 100 }, SecurityLevel.L0);
+
+// same as writing it by hand: client.BuildRequest("POST", "/api/v1/pay",
+//     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
+```
+
+The digest covers the encoded bytes; L2 encrypts the encoded bytes. An encoding failure (reference cycle,
+unsupported type) throws `WopException` (`WopErrorCode.Config`) before signing and before any network IO.
+Field order, float formatting and Unicode escaping are `System.Text.Json` decisions; JSON bytes are not
+guaranteed to match other language SDKs. A `null` literal still binds the `byte[]?` overload, so existing
+callers keep their exact wire bytes.
+
 ## Vector Self-Test (conformance)
 
 Tests consume the same golden-vector copy as gateway CI
