@@ -73,8 +73,6 @@ public class DtoBodyTests
         }
     }
 
-    // ==================== value：DTO / record / 集合 ====================
-
     [Fact]
     public void DTO类_WireBody等于编码字节_digest独立计算且签名可验()
     {
@@ -108,8 +106,6 @@ public class DtoBodyTests
         Assert.Equal(2, Parse(listDraft.WireBody!).GetArrayLength());
     }
 
-    // ==================== raw：字符串与字节数组原文 ====================
-
     [Fact]
     public void 字符串_UTF8原文发送_不加JSON引号()
     {
@@ -136,8 +132,6 @@ public class DtoBodyTests
         Assert.Equal(direct.Headers[WopHeaders.Sign], viaObject.Headers[WopHeaders.Sign]);
     }
 
-    // ==================== none：null / 空字节 / 空串 ====================
-
     [Fact]
     public void 无body三形态_digest缺席且WireBody为空()
     {
@@ -163,14 +157,11 @@ public class DtoBodyTests
     public void null字面量_编译期绑定byte数组重载()
     {
         var client = Client();
-        // 表达式树由编译器按重载决议生成：读回的是编译期选中的方法，即 null 字面量绑定 byte[]? 重载
         Expression<Func<RequestDraft>> call = () => client.BuildRequest("POST", "/p", null, SecurityLevel.L0);
         var method = ((MethodCallExpression)call.Body).Method;
 
         Assert.Equal(typeof(byte[]), method.GetParameters()[2].ParameterType);
     }
-
-    // ==================== 编码失败：本地错误、签名之前、不触网 ====================
 
     [Fact]
     public void 不可序列化值_抛配置类本地异常且不触网()
@@ -195,12 +186,9 @@ public class DtoBodyTests
     [Fact]
     public void 非序列化器异常_原样上抛()
     {
-        // 异常过滤器只收编序列化器自身的失败模式，商户 getter 抛出的其他异常保留原类型与栈
         Assert.Throws<InvalidOperationException>(
             () => Client().BuildRequest("POST", "/p", new ForeignGetter(), SecurityLevel.L0));
     }
-
-    // ==================== L2：加密的是编码后的字节 ====================
 
     static byte[] OpenL2(WopClient client, RequestDraft draft)
     {
@@ -220,7 +208,6 @@ public class DtoBodyTests
         var expected = JsonSerializer.SerializeToUtf8Bytes(dto);
         var draft = client.BuildRequest("POST", "/api/enc", dto, SecurityLevel.L2);
 
-        // digest 覆盖密文载体（与 raw 链路同口径）
         Assert.Equal(Sha256Header(draft.WireBody!), draft.Headers[WopHeaders.ContentDigest]);
         Assert.Equal(expected, OpenL2(client, draft));
     }
@@ -268,8 +255,6 @@ public class DtoBodyTests
         Assert.Equal(0, transport.Calls);
     }
 
-    // ==================== 重载族：选项透传 ====================
-
     [Fact]
     public void BuildRequest三档重载_DTO归一与选项透传()
     {
@@ -314,7 +299,6 @@ public class DtoBodyTests
         Assert.Equal("PLF-SUB-001", explicitTransport.Last.Headers[WopHeaders.SubMchId]);
         Assert.Equal(200, response.StatusCode);
 
-        // 每个 DTO Execute 重载都必须把 requestId 透传到签名头（丢弃即在此失败）
         Assert.Equal("req-dto-003", instanceTransport.Drafts[1].Headers[WopHeaders.RequestId]);
         Assert.Equal("req-dto-004", instanceTransport.Drafts[2].Headers[WopHeaders.RequestId]);
         Assert.Equal("req-dto-005", explicitTransport.Drafts[1].Headers[WopHeaders.RequestId]);

@@ -407,55 +407,45 @@ public sealed class WopClient
         return headers.TryGetValue(name, out var v) ? v : "";
     }
 
-    // ==================== 出向 DTO body 重载（object? → RequestBody 归一 → 同一签名/摘要/加密链路） ====================
-
-    /// <summary>DTO body 出向构造：body 可为 DTO/record/集合（System.Text.Json 编码为 UTF-8 JSON），
-    /// 也可为 byte[]/string（按原文发送）；其余语义同
+    /// <summary>对象 body 出向构造：DTO/record/集合由 System.Text.Json 编码为 UTF-8 JSON，
+    /// byte[]/string 按原文发送；其余语义同
     /// <see cref="BuildRequest(string,string,byte[],SecurityLevel)"/>。</summary>
     public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level) =>
         BuildRequest(method, path, RequestBody.Encode(body), level);
 
-    /// <summary>DTO body 出向构造（附录 I）：语义同
-    /// <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
     public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level, string? requestId) =>
         BuildRequest(method, path, RequestBody.Encode(body), level, requestId);
 
-    /// <summary>DTO body 出向构造（附录 I + ISV D-13）：语义同
-    /// <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
     public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level,
         string? requestId, string? subMchId) =>
         BuildRequest(method, path, RequestBody.Encode(body), level, requestId, subMchId);
 
-    /// <summary>DTO body 一站式调用：语义同
-    /// <see cref="Execute(string,string,byte[],SecurityLevel)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
     public VerifyResult Execute(string method, string path, object? body, SecurityLevel level) =>
         Execute(method, path, RequestBody.Encode(body), level);
 
-    /// <summary>DTO body 一站式调用（附录 I）：语义同
-    /// <see cref="Execute(string,string,byte[],SecurityLevel,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
     public VerifyResult Execute(string method, string path, object? body, SecurityLevel level, string? requestId) =>
         Execute(method, path, RequestBody.Encode(body), level, requestId);
 
-    /// <summary>DTO body 一站式调用（附录 I + ISV D-13）：语义同
-    /// <see cref="Execute(string,string,byte[],SecurityLevel,string?,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
     public VerifyResult Execute(string method, string path, object? body, SecurityLevel level,
         string? requestId, string? subMchId) =>
         Execute(method, path, RequestBody.Encode(body), level, requestId, subMchId);
 
-    /// <summary>DTO body 一站式调用（显式 transport）：语义同
-    /// <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
         string method, string path, object? body, SecurityLevel level) =>
         Execute(transport, method, path, RequestBody.Encode(body), level);
 
-    /// <summary>DTO body 一站式调用（显式 transport，附录 I）：语义同
-    /// <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
         string method, string path, object? body, SecurityLevel level, string? requestId) =>
         Execute(transport, method, path, RequestBody.Encode(body), level, requestId);
 
-    /// <summary>DTO body 一站式调用（显式 transport，附录 I + ISV D-13）：语义同
-    /// <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?,string?)"/>。</summary>
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
         string method, string path, object? body, SecurityLevel level, string? requestId, string? subMchId) =>
         Execute(transport, method, path, RequestBody.Encode(body), level, requestId, subMchId);
