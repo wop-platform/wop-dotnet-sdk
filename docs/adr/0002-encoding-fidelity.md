@@ -27,8 +27,10 @@
 
 `decimal` 直接使用 `System.Text.Json` 默认写入器：保留 scale（`1.10` 不归一为 `1.1`）、
 不带指数。`double` / `float` / `Half` 保持标准库最短往返表示，可带指数，SDK 不改写。
-`BigInteger` 是数值类型：注册转换器输出十进制数字串，不带引号、不带指数，作字典键时输出同一文本。
-默认反射编码会把它拆成 `IsZero`、`Sign` 等属性对象，数值丢失。
+`BigInteger`、`Int128`、`UInt128` 是数值类型：共用 `DecimalDigitsConverter<T>` 输出十进制数字串，
+不带引号、不带指数，作字典键时输出同一文本。默认反射编码会把 `BigInteger` 拆成 `IsZero`、`Sign`
+等属性对象，数值丢失；`System.Text.Json` 把 `Int128` / `UInt128` 的字典键写成数字后跟多余字节。
+`Int128` 与 `UInt128` 在 `NET7_0_OR_GREATER` 编译，netstandard2.0 资产不注册这两个转换器。
 
 ### 公开字段
 
@@ -60,8 +62,8 @@
 | 类别 | 类型 |
 |------|------|
 | 抛 `Config` | NaN / ±Inf 的 `double`、`float`、`Half`（值与字典键）；`TimeSpan`、`TimeOnly`（值、属性、字典键）；委托、`Type`、反射对象、`IntPtr`、多维数组；引用环、嵌套深度超过 64；换算 +08:00 越界的时间；编码期间抛出异常的任何成员 |
-| 原样输出 | `decimal`、`BigInteger`、整数、有限的 `double` / `float` / `Half`、`bool`、`string`、`char`、`Guid`、`Uri`、`Version`、`DateOnly`、`DateTime`、`DateTimeOffset`、`JsonDocument` / `JsonElement` / `JsonObject`；DTO 与匿名对象的公共成员、`ValueTuple`、`KeyValuePair`、`System.Tuple`、`Nullable<T>`；数组、列表、集合、字典 |
-| 调用方负责 | `DateTimeKind.Local` 依赖主机时区；亚毫秒位截断；枚举输出整数；字典键重名；声明为基类或接口的属性丢弃运行时类型的额外成员；`StringBuilder`、`Task`、`Exception`、`UriBuilder`、`Lazy<T>` 等框架类型拆成公共成员对象；嵌套 `byte[]` 输出 base64 |
+| 原样输出 | `decimal`、`BigInteger`、`Int128`、`UInt128`、整数、有限的 `double` / `float` / `Half`、`bool`、`string`、`char`、`Guid`、`Uri`、`Version`、`DateOnly`、`DateTime`、`DateTimeOffset`、`JsonDocument` / `JsonElement` / `JsonObject`；DTO 与匿名对象的公共成员、`ValueTuple`、`KeyValuePair`、`System.Tuple`、`Nullable<T>`；数组、列表、集合、字典 |
+| 调用方负责 | `DateTimeKind.Local` 依赖主机时区；亚毫秒位截断；枚举输出整数；字典键重名；netstandard2.0 资产的 `Int128` / `UInt128` 字典键带多余字节；声明为基类或接口的属性丢弃运行时类型的额外成员；`StringBuilder`、`Task`、`Exception`、`UriBuilder`、`Lazy<T>` 等框架类型拆成公共成员对象；嵌套 `byte[]` 输出 base64 |
 
 ### 保持默认选项其余行为
 

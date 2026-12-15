@@ -140,25 +140,28 @@ public class EncodingFidelityTests
         Assert.Equal(BitConverter.DoubleToInt64Bits(0.1d), BitConverter.DoubleToInt64Bits(read));
     }
 
+    static void AssertReadRejected<T>(string json, string message)
+    {
+        var ex = Assert.Throws<NotSupportedException>(() => JsonSerializer.Deserialize<T>(json, RequestBody.EncodeOptions));
+
+        Assert.StartsWith(message, ex.Message);
+    }
+
     [Fact]
     public void 编码选项只写不读()
     {
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<DateTime>("\"2026-12-15 17:00:00\"", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<DateTimeOffset>("\"2026-12-15 17:00:00\"", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<DateOnly>("\"2026-12-15\"", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<TimeSpan>("\"01:00:00\"", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<TimeOnly>("\"17:00:00\"", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<float>("1.5", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<Half>("1.5", RequestBody.EncodeOptions));
-        Assert.Throws<NotSupportedException>(() =>
-            JsonSerializer.Deserialize<BigInteger>("1", RequestBody.EncodeOptions));
+        const string WriteOnly = "请求体编码器只写不读";
+
+        AssertReadRejected<DateTime>("\"2026-12-15 17:00:00\"", WriteOnly);
+        AssertReadRejected<DateTimeOffset>("\"2026-12-15 17:00:00\"", WriteOnly);
+        AssertReadRejected<DateOnly>("\"2026-12-15\"", WriteOnly);
+        AssertReadRejected<TimeSpan>("\"01:00:00\"", "TimeSpan 没有平台契约 JSON 表示");
+        AssertReadRejected<TimeOnly>("\"17:00:00\"", "TimeOnly 没有平台契约 JSON 表示");
+        AssertReadRejected<float>("1.5", WriteOnly);
+        AssertReadRejected<Half>("1.5", WriteOnly);
+        AssertReadRejected<BigInteger>("1", WriteOnly);
+        AssertReadRejected<Int128>("1", WriteOnly);
+        AssertReadRejected<UInt128>("1", WriteOnly);
     }
 
     [Fact]

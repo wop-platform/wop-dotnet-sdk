@@ -141,7 +141,8 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 
 | 字段类型 | 线上表示 |
 |----------|----------|
-| `decimal`、`BigInteger` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
+| `decimal` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
+| `BigInteger`、`Int128`、`UInt128` | 十进制数字串，不带指数（`170141183460469231731687303715884105727`）；作字典键时输出同一文本 |
 | `double`、`float`、`Half` | 标准库最短往返表示，可带指数 |
 | `DateTime`、`DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`；亚秒非零追加 `.SSS`（毫秒，更细部分截断）。带时区的值换算到 +08:00 墙钟；`DateTimeKind.Unspecified` 按 +08:00 墙钟原样输出。作字典键时同形态 |
 | `DateOnly` | `"yyyy-MM-dd"`（net8.0 目标，字典键同形态） |
@@ -165,6 +166,7 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 | 字典键 | 一律转字符串；两个键转成同一文本时输出重名 JSON 键，调用方负责避免 |
 | 框架类型 | `StringBuilder`、`Task`、`Exception`、`UriBuilder`、`Lazy<T>` 等按公共成员拆成对象，原值不上线；请求体只放 DTO 与基础类型 |
 | 二进制 | 嵌套的 `byte[]`、`Memory<byte>`、`ReadOnlyMemory<byte>` 输出 base64 字符串；原字节透传只限顶层 `byte[]` |
+| netstandard2.0 资产的 `Int128` / `UInt128` 键 | 该资产不注册转换器，作字典键时键名是数字后跟多余字节；不要用它们作键 |
 
 除上表契约类型外，其他类型的 JSON 字节不承诺与其他语言 SDK 一致。
 `null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。

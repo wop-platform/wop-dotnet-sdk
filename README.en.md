@@ -148,7 +148,8 @@ members stay excluded:
 
 | Field type | Wire representation |
 |------------|---------------------|
-| `decimal`, `BigInteger` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
+| `decimal` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
+| `BigInteger`, `Int128`, `UInt128` | decimal digit string, no exponent (`170141183460469231731687303715884105727`); dictionary keys use the same text |
 | `double`, `float`, `Half` | standard shortest round-trip representation, exponent allowed |
 | `DateTime`, `DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`; append `.SSS` when the sub-second part is non-zero (milliseconds, finer part truncated). Zoned values convert to the +08:00 wall clock; `DateTimeKind.Unspecified` is written as-is on the +08:00 wall clock. Dictionary keys use the same form |
 | `DateOnly` | `"yyyy-MM-dd"` (net8.0 target; dictionary keys use the same form) |
@@ -173,6 +174,7 @@ Boundaries the caller owns:
 | Dictionary keys | always converted to strings; two keys with the same text produce duplicate JSON names, the caller must avoid that |
 | Framework types | `StringBuilder`, `Task`, `Exception`, `UriBuilder`, `Lazy<T>` and the like are written as bags of their public members, the original value is lost; keep request bodies to DTOs and primitive types |
 | Binary data | nested `byte[]`, `Memory<byte>`, `ReadOnlyMemory<byte>` are written as base64 strings; raw bytes pass through only as the top-level `byte[]` |
+| `Int128` / `UInt128` keys on the netstandard2.0 asset | that asset registers no converter, so such keys are written as digits followed by extra bytes; do not use them as keys |
 
 For types outside the contract table above, JSON bytes are not guaranteed to match other language SDKs. A `null`
 literal still binds the `byte[]?` overload, so existing callers keep their exact wire bytes.

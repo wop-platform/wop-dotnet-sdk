@@ -137,13 +137,45 @@ public class EncodingBoundaryTests
         Assert.Equal("{\"10000000000000000000000000000000000000000\":1}", Wire(new Dictionary<object, object> { [big] = 1 }));
     }
 
+    const string Int128Min = "-170141183460469231731687303715884105728";
+    const string Int128Max = "170141183460469231731687303715884105727";
+    const string UInt128Max = "340282366920938463463374607431768211455";
+
+    public static IEnumerable<object[]> WideIntegerBodies()
+    {
+        yield return new object[] { Int128.MinValue, Int128Min };
+        yield return new object[] { Int128.MaxValue, Int128Max };
+        yield return new object[] { new { n = (Int128)(-7) }, "{\"n\":-7}" };
+        yield return new object[] { new[] { (Int128)1, (Int128)(-2) }, "[1,-2]" };
+        yield return new object[] { UInt128.MaxValue, UInt128Max };
+        yield return new object[] { new Dictionary<Int128, int> { [(Int128)1] = 1, [Int128.MinValue] = 2 }, $"{{\"1\":1,\"{Int128Min}\":2}}" };
+        yield return new object[] { new Dictionary<UInt128, int> { [(UInt128)1] = 1, [UInt128.MaxValue] = 2 }, $"{{\"1\":1,\"{UInt128Max}\":2}}" };
+        yield return new object[] { new Dictionary<object, object> { [(Int128)1] = "x" }, "{\"1\":\"x\"}" };
+        yield return new object[] { new Dictionary<object, object> { [(UInt128)1] = "x" }, "{\"1\":\"x\"}" };
+    }
+
+    [Theory]
+    [MemberData(nameof(WideIntegerBodies))]
+    public void Int128与UInt128_值与键都输出十进制数字串(object body, string expected) =>
+        Assert.Equal(expected, Wire(body));
+
     [Fact]
     public void 拒绝文案与序列化器定位信息用分号分隔()
     {
-        var ex = Assert.Throws<WopException>(() => Wire(new { d = TimeSpan.Zero }));
+        void AssertRejected(string expected, Func<object> body)
+        {
+            var ex = Assert.Throws<WopException>(() => Wire(body()));
 
-        Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
-        Assert.Contains("TimeSpan 没有平台契约 JSON 表示；", ex.Message);
+            Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+            Assert.Contains(expected, ex.Message);
+        }
+
+        AssertRejected("TimeSpan 没有平台契约 JSON 表示；", () => new { d = TimeSpan.Zero });
+        AssertRejected("TimeSpan 没有平台契约 JSON 表示；", () => new Dictionary<TimeSpan, int> { [TimeSpan.Zero] = 1 });
+        AssertRejected("float 的 NaN 与无穷没有平台契约 JSON 表示；", () => new Dictionary<float, int> { [float.NaN] = 1 });
+        AssertRejected("Half 的 NaN 与无穷没有平台契约 JSON 表示；", () => new Dictionary<Half, int> { [Half.NaN] = 1 });
+        AssertRejected("Half 的 NaN 与无穷没有平台契约 JSON 表示；", () => new { h = Half.NaN });
+        AssertRejected("Half 的 NaN 与无穷没有平台契约 JSON 表示；", () => new { h = Half.PositiveInfinity });
     }
 
     sealed class FieldDto

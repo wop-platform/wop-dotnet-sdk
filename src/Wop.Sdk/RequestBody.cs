@@ -22,6 +22,10 @@ internal static class RequestBody
         options.Converters.Add(new BigIntegerConverter());
         options.Converters.Add(new FloatConverter());
         options.Converters.Add(new RejectConverter<TimeSpan>());
+#if NET7_0_OR_GREATER
+        options.Converters.Add(new Int128Converter());
+        options.Converters.Add(new UInt128Converter());
+#endif
 #if NET6_0_OR_GREATER
         options.Converters.Add(new DateOnlyConverter());
         options.Converters.Add(new HalfConverter());
@@ -168,21 +172,38 @@ internal static class RequestBody
         }
     }
 
-    /// <summary>默认反射编码把 BigInteger 拆成 IsZero、Sign 等属性对象，数值丢失；这里输出十进制数字串，
-    /// 作字典键时输出同一文本。</summary>
-    sealed class BigIntegerConverter : JsonConverter<BigInteger>
+    /// <summary>默认反射编码把 BigInteger 拆成 IsZero、Sign 等属性对象，数值丢失；Int128 / UInt128 的字典键
+    /// 写出数字后跟多余字节。这里值位置与键位置统一输出十进制数字串。</summary>
+    abstract class DecimalDigitsConverter<T> : JsonConverter<T>
     {
-        static string Digits(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
+        protected abstract string Digits(T value);
 
-        public override BigInteger Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
             throw new NotSupportedException("请求体编码器只写不读");
 
-        public override void Write(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options) =>
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
             writer.WriteRawValue(Digits(value));
 
-        public override void WriteAsPropertyName(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options) =>
+        public override void WriteAsPropertyName(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
             writer.WritePropertyName(Digits(value));
     }
+
+    sealed class BigIntegerConverter : DecimalDigitsConverter<BigInteger>
+    {
+        protected override string Digits(BigInteger value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+#if NET7_0_OR_GREATER
+    sealed class Int128Converter : DecimalDigitsConverter<Int128>
+    {
+        protected override string Digits(Int128 value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    sealed class UInt128Converter : DecimalDigitsConverter<UInt128>
+    {
+        protected override string Digits(UInt128 value) => value.ToString(CultureInfo.InvariantCulture);
+    }
+#endif
 
     sealed class RejectConverter<T> : JsonConverter<T>
     {
