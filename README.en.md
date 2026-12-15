@@ -142,24 +142,40 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
-Object encoding follows the platform contract (Appendix O6):
+Object encoding follows the platform contract (Appendix O6). Public fields of a DTO are written (since
+0.3.0-rc.2, matching the other language SDKs); non-public members, `static` members and `[JsonIgnore]`
+members stay excluded:
 
 | Field type | Wire representation |
 |------------|---------------------|
-| `decimal` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
-| `double`, `float` | standard shortest round-trip representation, exponent allowed |
+| `decimal`, `BigInteger` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
+| `double`, `float`, `Half` | standard shortest round-trip representation, exponent allowed |
 | `DateTime`, `DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`; append `.SSS` when the sub-second part is non-zero (milliseconds, finer part truncated). Zoned values convert to the +08:00 wall clock; `DateTimeKind.Unspecified` is written as-is on the +08:00 wall clock. Dictionary keys use the same form |
 | `DateOnly` | `"yyyy-MM-dd"` (net8.0 target; dictionary keys use the same form) |
+| `enum` | integer; annotate with `[JsonStringEnumConverter]` for name strings |
 | `null`, empty object, empty array | written as-is: `null`, `{}`, `[]` |
-| non-finite floats, reference cycles, `TimeSpan`, `TimeOnly`, unsupported types | `WopException` (`WopErrorCode.Config`) while the request is built |
+| non-finite floats (NaN/±Inf, values and dictionary keys), reference cycles, nesting deeper than 64, `TimeSpan`, `TimeOnly`, unsupported types | `WopException` (`WopErrorCode.Config`) while the request is built |
 
-The digest covers the final wire body: the encoded bytes at L0, the sealed envelope at L2. An encoding failure
-throws `WopException` (`WopErrorCode.Config`) before signing and before any network IO; other exceptions thrown
-by a DTO getter propagate unchanged. Property naming, field order, Unicode escaping and `[JsonPropertyName]`
-follow `System.Text.Json` defaults (PascalCase is kept as-is, never lower-camel automatically); annotate the
-DTO with `[JsonPropertyName]` when the contract needs other names. For types outside the contract table above,
-JSON bytes are not guaranteed to match other language SDKs. A `null` literal still binds the `byte[]?` overload,
-so existing callers keep their exact wire bytes.
+The digest covers the final wire body: the encoded bytes at L0, the sealed envelope at L2. Any exception
+thrown while encoding (including exceptions from DTO getters and custom converters) is wrapped, before signing
+and before any network IO, as `WopException` (`WopErrorCode.Config`, message "body 无法序列化为 JSON：" plus
+the original text). `WopException`, `OperationCanceledException`, `OutOfMemoryException` and
+`StackOverflowException` are not wrapped. Property naming, field order, Unicode escaping and
+`[JsonPropertyName]` follow `System.Text.Json` defaults (PascalCase is kept as-is, never lower-camel
+automatically); annotate the DTO with `[JsonPropertyName]` when the contract needs other names.
+
+Boundaries the caller owns:
+
+| Boundary | Behavior |
+|----------|----------|
+| `DateTimeKind.Local` | converted to +08:00 using the host time zone; the same value differs between host zones |
+| Time precision | sub-millisecond digits are truncated; the original `Kind` and offset never reach the wire |
+| Dictionary keys | always converted to strings; two keys with the same text produce duplicate JSON names, the caller must avoid that |
+| Framework types | `StringBuilder`, `Task`, `Exception`, `UriBuilder`, `Lazy<T>` and the like are written as bags of their public members, the original value is lost; keep request bodies to DTOs and primitive types |
+| Binary data | nested `byte[]`, `Memory<byte>`, `ReadOnlyMemory<byte>` are written as base64 strings; raw bytes pass through only as the top-level `byte[]` |
+
+For types outside the contract table above, JSON bytes are not guaranteed to match other language SDKs. A `null`
+literal still binds the `byte[]?` overload, so existing callers keep their exact wire bytes.
 
 Known boundary: the built-in `HttpClientTransport` labels every non-empty body `Content-Type: application/json`
 (same as the existing `byte[]` path), so a raw `string` body is sent with the JSON media type. Supply your own

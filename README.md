@@ -136,21 +136,36 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
-对象编码遵循平台契约（附录 O6）：
+对象编码遵循平台契约（附录 O6）。DTO 的公共字段落线（0.3.0-rc.2 起，与其余语言 SDK 一致），
+非公共成员、`static` 成员与 `[JsonIgnore]` 成员照旧排除：
 
 | 字段类型 | 线上表示 |
 |----------|----------|
-| `decimal` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
-| `double`、`float` | 标准库最短往返表示，可带指数 |
+| `decimal`、`BigInteger` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
+| `double`、`float`、`Half` | 标准库最短往返表示，可带指数 |
 | `DateTime`、`DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`；亚秒非零追加 `.SSS`（毫秒，更细部分截断）。带时区的值换算到 +08:00 墙钟；`DateTimeKind.Unspecified` 按 +08:00 墙钟原样输出。作字典键时同形态 |
 | `DateOnly` | `"yyyy-MM-dd"`（net8.0 目标，字典键同形态） |
+| `enum` | 整数；需要名称字符串请标 `[JsonStringEnumConverter]` |
 | `null`、空对象、空数组 | 原样输出 `null`、`{}`、`[]` |
-| 非有限浮点、循环引用、`TimeSpan`、`TimeOnly`、不支持的类型 | 构造请求时抛 `WopException`（`WopErrorCode.Config`） |
+| 非有限浮点（NaN/±Inf，值与字典键）、循环引用、嵌套深度超过 64、`TimeSpan`、`TimeOnly`、不支持的类型 | 构造请求时抛 `WopException`（`WopErrorCode.Config`） |
 
-摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码失败在签名与任何网络 IO
-之前抛 `WopException`（`WopErrorCode.Config`）；getter 自行抛出的其他异常原样上抛。
+摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码期间抛出的任何异常
+（含 DTO getter、自定义转换器抛出的）都在签名与网络 IO 之前封为 `WopException`（`WopErrorCode.Config`，
+消息为「body 无法序列化为 JSON：」加原文）；`WopException`、`OperationCanceledException`、
+`OutOfMemoryException`、`StackOverflowException` 不包装，原样上抛。
 属性命名、字段顺序、Unicode 转义与 `[JsonPropertyName]` 沿用 `System.Text.Json` 默认选项
 （PascalCase 原样保留，不自动转小驼峰），需要小驼峰请在 DTO 上标 `[JsonPropertyName]`。
+
+调用方负责的边界：
+
+| 边界 | 行为 |
+|------|------|
+| `DateTimeKind.Local` | 按主机时区换算到 +08:00，同一值在不同时区的主机上输出不同 |
+| 时间精度 | 亚毫秒位截断，原 `Kind` 与偏移不上线 |
+| 字典键 | 一律转字符串；两个键转成同一文本时输出重名 JSON 键，调用方负责避免 |
+| 框架类型 | `StringBuilder`、`Task`、`Exception`、`UriBuilder`、`Lazy<T>` 等按公共成员拆成对象，原值不上线；请求体只放 DTO 与基础类型 |
+| 二进制 | 嵌套的 `byte[]`、`Memory<byte>`、`ReadOnlyMemory<byte>` 输出 base64 字符串；原字节透传只限顶层 `byte[]` |
+
 除上表契约类型外，其他类型的 JSON 字节不承诺与其他语言 SDK 一致。
 `null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。
 

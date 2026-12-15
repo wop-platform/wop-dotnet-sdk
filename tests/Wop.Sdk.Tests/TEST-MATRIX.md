@@ -30,7 +30,7 @@
 | S19 | 大响应体防失控读（11MB 流式限额） | D4 | 整体缓冲 → OOM | `Transport_超长流触发LimitStream断流` | — |
 | S20 | 平台响应容忍未知字段/字符串感知边界 | D3 | 解析器误判 → 拒合法响应 | `Envelope_未知字段内结构字符_不误判` ×4 | — |
 | S21 | 商户用 DTO/record/集合作请求 body（SDK 本地编码 JSON） | F2/F4/F12/A10/附录 O | 编码口径错 → digest/签名与线上字节错位 | `DtoBodyTests`（13 例：归一三分类、独立 SHA-256、L2 往返、编码失败、L2 无 body 拒绝） | —（本地编码属单测层，Gherkin 不重复） |
-| S22 | 商户 DTO 携带 decimal/时间字段（编码保真） | 附录 O O6 | 丢精度/时间格式漂移 → 网关拒收或业务偏差 | `EncodingFidelityTests`（V1–V14 表驱动：线上字节、+08:00 墙钟、decimal scale、非有限/不支持类型 Config） | —（本地编码属单测层，Gherkin 不重复） |
+| S22 | 商户 DTO 携带 decimal/时间字段（编码保真） | 附录 O O6 | 丢精度/时间格式漂移 → 网关拒收或业务偏差 | `EncodingFidelityTests`（V1–V14 表驱动：线上字节、+08:00 墙钟、decimal scale、非有限/不支持类型 Config）；`EncodingBoundaryTests`（O6.5 边界：原生异常封 Config、非有限数值字典键、公开字段落线、BigInteger）；`NetStandard2AssetTests`（netstandard2.0 资产拒绝 TimeOnly） | —（本地编码属单测层，Gherkin 不重复） |
 
 ## 2. 矩阵覆盖完整性核对（条款 → 测试反向核对）
 
