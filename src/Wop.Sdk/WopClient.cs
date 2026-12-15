@@ -30,6 +30,9 @@ public sealed class WopClient
     private readonly Func<string> _nonceGen;
     private readonly SecureRandom _random;
     private readonly IWopTransport? _transport;
+    /// <summary>Failover 候选集：主网关固定优先 + 备用有序去重（§7.3）；空 = 未配置网关。</summary>
+    private readonly string[] _candidates;
+    private readonly int _maxRetryCount;
 
     internal WopClient(WopClientBuilder b, IWopTransport? transport)
     {
@@ -43,6 +46,28 @@ public sealed class WopClient
         _nonceGen = b.NonceGenValue;
         _random = b.RandomValue;
         _transport = transport;
+        _candidates = BuildCandidates(b.GatewayBaseUrlValue, b.BackupServerRootsValue);
+        _maxRetryCount = b.MaxRetryCountValue;
+    }
+
+    /// <summary>候选集：主网关固定优先 + 备用有序，去重保序（§7.3）。</summary>
+    private static string[] BuildCandidates(string? primary, IReadOnlyList<string> backups)
+    {
+        var seen = new List<string>();
+        void Add(string? root)
+        {
+            if (string.IsNullOrWhiteSpace(root)) return;
+            var trimmed = root!.TrimEnd('/');
+            // netstandard2.0 无 List.Contains(value, comparer) 重载，手写等价判定
+            foreach (var existing in seen)
+            {
+                if (string.Equals(existing, trimmed, StringComparison.Ordinal)) return;
+            }
+            seen.Add(trimmed);
+        }
+        Add(primary);
+        foreach (var backup in backups) Add(backup);
+        return seen.ToArray();
     }
 
     /// <summary>已装配的算法套件（只读）。</summary>
@@ -80,6 +105,8 @@ public sealed class WopClient
             .PlatformPublicKey(config.PlatformPublicKey)
             .ExpiredSeconds(config.ExpiredSeconds)
             .GatewayBaseUrl(config.ServerRoot)
+            .BackupServerRoots(config.BackupServerRoots)
+            .MaxRetryCount(config.HttpClient.MaxRetryCount)
             .Build(transport);
     }
 
@@ -255,7 +282,7 @@ public sealed class WopClient
             throw new WopException(WopErrorCode.Config, "未配置传输层，请使用 FromConfig 或 DefaultClient");
         }
         var draft = BuildRequest(method, path, body, level, requestId, subMchId);
-        var response = _transport.Send(draft);
+        var response = SendWithFailover(draft);
         EnsureSuccessStatus(response);
         return Verify(draft.Method, draft.Path, response.Headers, response.Body);
     }
@@ -284,6 +311,82 @@ public sealed class WopClient
         var response = transport.Send(draft);
         EnsureSuccessStatus(response);
         return (Verify(draft.Method, draft.Path, response.Headers, response.Body), response);
+    }
+
+    /// <summary>
+    /// 按候选集投递，仅在 pre-send 失败时切下一台网关（§7.3/K4）。
+    ///
+    /// 签名覆盖的是 path 而非 host，故同一份草稿可投递到任意候选网关，重试不改变签名语义。
+    /// 读超时（请求体已写出）、HTTP 状态码、协议类错误一律不重试——非幂等 POST 重复提交风险。
+    /// 传输未实现 <see cref="IWopRetargetableTransport"/> 时按 §7.1 降级为单次投递，不报错。
+    /// </summary>
+    private TransportResponse SendWithFailover(RequestDraft draft)
+    {
+        var transport = _transport!;
+        // 未配备用网关：不接管地址，直接走单次投递（零行为变化）
+        if (_candidates.Length <= 1 || transport is not IWopRetargetableTransport retargetable)
+        {
+            return transport.Send(draft);
+        }
+
+        var maxAttempts = 1 + Math.Min(_maxRetryCount, Math.Max(0, _candidates.Length - 1));
+        WopException? last = null;
+        var attempted = 0;
+        foreach (var root in _candidates)
+        {
+            if (attempted >= maxAttempts) break;
+            attempted++;
+            try
+            {
+                return retargetable.WithBaseUrl(root).Send(draft);
+            }
+            catch (WopException e)
+            {
+                if (!IsPreSendFailure(e)) throw;
+                last = e;
+            }
+        }
+        throw new WopException(WopErrorCode.Config,
+            ExhaustedMessage(attempted, _candidates.Length, _maxRetryCount), last);
+    }
+
+    /// <summary>
+    /// pre-send 失败判定（§7.3/K4）：仅连接阶段失败可切换备用网关。
+    ///
+    /// 超时（<see cref="TaskCanceledException"/> / <see cref="OperationCanceledException"/>）
+    /// 一律不重试——HttpClient 无法区分连接超时与读超时，而读超时意味着请求体已发出，
+    /// 重试会造成非幂等 POST 重复提交。
+    /// </summary>
+    private static bool IsPreSendFailure(WopException e)
+    {
+        for (var inner = e.InnerException; inner != null; inner = inner.InnerException)
+        {
+            if (inner is System.Threading.Tasks.TaskCanceledException || inner is OperationCanceledException)
+            {
+                return false;
+            }
+        }
+        for (var inner = e.InnerException; inner != null; inner = inner.InnerException)
+        {
+            if (inner is System.Net.Sockets.SocketException socket)
+            {
+                return socket.SocketErrorCode
+                    is System.Net.Sockets.SocketError.ConnectionRefused
+                    or System.Net.Sockets.SocketError.HostNotFound
+                    or System.Net.Sockets.SocketError.HostUnreachable
+                    or System.Net.Sockets.SocketError.NetworkUnreachable
+                    or System.Net.Sockets.SocketError.TryAgain;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>K22：耗尽消息区分「全部候选已尝试」与「达重试上限」。</summary>
+    private static string ExhaustedMessage(int attempted, int candidateCount, int maxRetry)
+    {
+        return attempted < candidateCount
+            ? "网关地址不可用（已尝试 " + attempted + " 个，已达重试上限 " + maxRetry + "）"
+            : "全部网关地址不可用（已尝试 " + attempted + " 个）";
     }
 
     /// <summary>非 2xx 不进验签，抛网关响应异常（§7.5）。</summary>
@@ -465,6 +568,12 @@ public sealed class WopClientBuilder
     internal SecureRandom RandomValue { get; private set; } = new();
     internal string? GatewayBaseUrlValue { get; private set; }
 
+    /// <summary>Failover 备用网关（有序，§7.3）。</summary>
+    internal IReadOnlyList<string> BackupServerRootsValue { get; private set; } = Array.Empty<string>();
+
+    /// <summary>跨网关重试上限；0 = 不切换，只打主网关。</summary>
+    internal int MaxRetryCountValue { get; private set; }
+
     /// <summary>默认时钟：Unix 毫秒。</summary>
     private static long DefaultClock() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -509,6 +618,20 @@ public sealed class WopClientBuilder
     public WopClientBuilder GatewayBaseUrl(string baseUrl)
     {
         GatewayBaseUrlValue = baseUrl;
+        return this;
+    }
+
+    /// <summary>Failover 备用网关根地址（有序，仅全局，§7.3）。</summary>
+    public WopClientBuilder BackupServerRoots(IReadOnlyList<string> backupServerRoots)
+    {
+        BackupServerRootsValue = backupServerRoots ?? Array.Empty<string>();
+        return this;
+    }
+
+    /// <summary>跨网关重试上限（默认 3；0 = 不切换）。</summary>
+    public WopClientBuilder MaxRetryCount(int maxRetryCount)
+    {
+        MaxRetryCountValue = maxRetryCount;
         return this;
     }
 

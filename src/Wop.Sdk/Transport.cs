@@ -15,6 +15,16 @@ public interface IWopTransport
     TransportResponse Send(RequestDraft draft);
 }
 
+/// <summary>支持按请求切换目标网关的传输（Failover 前提，config-spec §7.3）。
+///
+/// 签名覆盖的是 path 而非 host，故同一份草稿可投递到任意候选网关，重试不改变签名语义。
+/// 未实现本接口的传输按 §7.1 降级：只打构造期地址，不切备用、不报错。</summary>
+public interface IWopRetargetableTransport : IWopTransport
+{
+    /// <summary>返回一个绑定到指定网关根地址的等价传输（实现应复用底层连接池）。</summary>
+    IWopRetargetableTransport WithBaseUrl(string baseUrl);
+}
+
 /// <summary>适配层归一化的响应。</summary>
 public sealed class TransportResponse
 {
@@ -37,7 +47,7 @@ public sealed class TransportResponse
 
 /// <summary>默认 HttpClient 适配器（DelegatingHandler 可插拔：
 /// 构造注入 HttpMessageHandler / HttpClient 即可替换重试、日志、连接池等行为）。</summary>
-public sealed class HttpClientTransport : IWopTransport
+public sealed class HttpClientTransport : IWopRetargetableTransport
 {
     /// <summary>响应体读取上限（10MB 线上体上限 + 信封膨胀余量，防失控读）。</summary>
     public const int MaxResponseBytes = 11 << 20;
@@ -63,6 +73,9 @@ public sealed class HttpClientTransport : IWopTransport
         : this(CreateDefaultHttpClient(), baseUrl)
     {
     }
+
+    /// <summary>Failover：换绑目标网关，复用同一 HttpClient（连接池/Handler 不变）。</summary>
+    public IWopRetargetableTransport WithBaseUrl(string baseUrl) => new HttpClientTransport(_client, baseUrl);
 
     /// <summary>按配置创建默认 HttpClient 适配器（AllowAutoRedirect=false）。</summary>
     public static HttpClientTransport Create(string baseUrl, HttpClientSettings settings)
@@ -128,7 +141,8 @@ public sealed class HttpClientTransport : IWopTransport
         }
         catch (Exception e)
         {
-            throw new WopException(WopErrorCode.Config, "HTTP 发送失败：" + e.Message);
+            // 保留 inner 链（HttpRequestException → SocketException），供 Failover 判定 pre-send 可重试性
+            throw new WopException(WopErrorCode.Config, "HTTP 发送失败：" + e.Message, e);
         }
         using (response)
         {
