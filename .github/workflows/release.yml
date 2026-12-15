@@ -45,7 +45,8 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" dist/*.nupkg \
             --title "Wop.Sdk ${GITHUB_REF_NAME#v}" \
-            --generate-from-tag
+            --generate-notes \
+            --prerelease
 
       - name: Upload package artifact (发布排障通道)
         if: always()
