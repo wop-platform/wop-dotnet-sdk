@@ -1,5 +1,5 @@
 name: 'verify'
-description: 'Wop.Sdk 统一验证段：restore + 零警告构建（含 netstandard2.0 断言）+ 覆盖率门禁（ci 与 release 单源引用）'
+description: 'Wop.Sdk 统一验证段：restore + 零警告构建（含 netstandard2.0 断言）+ 覆盖率门禁 + netstandard2.0 资产用例（ci 与 release 单源引用）'
 
 inputs:
   dotnet-version:
@@ -27,6 +27,7 @@ runs:
       shell: bash
       run: |
         dotnet restore tests/Wop.Sdk.Tests/Wop.Sdk.Tests.csproj -p:TargetFrameworks=${{ inputs.test-framework }}
+        dotnet restore tests/Wop.Sdk.NetStandard2.Tests/Wop.Sdk.NetStandard2.Tests.csproj -p:TargetFrameworks=${{ inputs.test-framework }}
         dotnet restore src/Wop.Sdk/Wop.Sdk.csproj
 
     # 主库全 TFM 零警告构建（测试项目由 dotnet test 构建并自带
@@ -35,8 +36,8 @@ runs:
       shell: bash
       run: dotnet build src/Wop.Sdk/Wop.Sdk.csproj --no-restore -warnaserror
 
-    # 断言 netstandard2.0 目标编译零错误（主库老 TFM 消费面，仅编译不跑测试；
-    # 显式钉死 -f netstandard2.0，防多目标漂移后静默跳过）
+    # 断言 netstandard2.0 目标编译零错误（显式钉死 -f netstandard2.0，防多目标漂移后静默跳过）；
+    # 该资产的用例在下方「Test netstandard2.0 asset」步骤单独运行
     - name: netstandard2.0 compile assertion
       shell: bash
       run: dotnet build src/Wop.Sdk/Wop.Sdk.csproj -f netstandard2.0 --no-restore -warnaserror
@@ -53,3 +54,12 @@ runs:
         -p:Threshold=98
         '-p:ThresholdType="line,branch"'
         -p:CoverletOutputFormat=opencover
+
+    # netstandard2.0 资产用例：只在该资产编译的分支（按运行时类型识别 TimeOnly），
+    # net8.0 资产测不到。不带覆盖率参数：覆盖率门禁只对主资产插桩
+    - name: Test netstandard2.0 asset
+      shell: bash
+      run: >
+        dotnet test tests/Wop.Sdk.NetStandard2.Tests/Wop.Sdk.NetStandard2.Tests.csproj
+        -f ${{ inputs.test-framework }}
+        --no-restore
