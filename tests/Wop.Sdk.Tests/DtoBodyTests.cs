@@ -202,6 +202,16 @@ public class DtoBodyTests
 
     // ==================== L2：加密的是编码后的字节 ====================
 
+    static byte[] OpenL2(WopClient client, RequestDraft draft)
+    {
+        var (level, dekB64Url) = EncryptHeader.Parse(draft.Headers[WopHeaders.Encrypt]);
+        Assert.Equal("L2", level);
+        var privateMaterial = AsymmetricKeyMaterial.ParsePrivate(K("rsa3072", "privatePkcs8B64"), client.Suite);
+        var payload = DekPayload.Parse(Encoding.UTF8.GetString(WopCrypto.UnwrapDek(client.Suite, privateMaterial, dekB64Url)));
+        var ciphertext = Codec.DecodeB64Url(EncryptedEnvelope.Extract(draft.WireBody!));
+        return WopCrypto.OpenMessage(client.Suite, ciphertext, payload.Key, payload.Iv);
+    }
+
     [Fact]
     public void L2_DTO_解出明文等于JSON字节()
     {
@@ -212,14 +222,50 @@ public class DtoBodyTests
 
         // digest 覆盖密文载体（与 raw 链路同口径）
         Assert.Equal(Sha256Header(draft.WireBody!), draft.Headers[WopHeaders.ContentDigest]);
+        Assert.Equal(expected, OpenL2(client, draft));
+    }
 
-        var (level, dekB64Url) = EncryptHeader.Parse(draft.Headers[WopHeaders.Encrypt]);
-        Assert.Equal("L2", level);
-        var privateMaterial = AsymmetricKeyMaterial.ParsePrivate(K("rsa3072", "privatePkcs8B64"), client.Suite);
-        var payload = DekPayload.Parse(Encoding.UTF8.GetString(WopCrypto.UnwrapDek(client.Suite, privateMaterial, dekB64Url)));
-        var ciphertext = Codec.DecodeB64Url(EncryptedEnvelope.Extract(draft.WireBody!));
+    [Fact]
+    public void L2_无body三形态_抛配置类异常()
+    {
+        var client = Client();
 
-        Assert.Equal(expected, WopCrypto.OpenMessage(client.Suite, ciphertext, payload.Key, payload.Iv));
+        var none = Assert.Throws<WopException>(() => client.BuildRequest("POST", "/api/enc", (object?)null, SecurityLevel.L2));
+        var emptyBytes = Assert.Throws<WopException>(() => client.BuildRequest("POST", "/api/enc", (object?)Array.Empty<byte>(), SecurityLevel.L2));
+        var emptyText = Assert.Throws<WopException>(() => client.BuildRequest("POST", "/api/enc", (object?)"", SecurityLevel.L2));
+
+        foreach (var ex in new[] { none, emptyBytes, emptyText })
+        {
+            Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+            Assert.Contains("L2 加密需要非空 body", ex.Message);
+        }
+    }
+
+    [Fact]
+    public void L2_空对象_产出信封且明文为两个大括号()
+    {
+        var client = Client();
+        var draft = client.BuildRequest("POST", "/api/enc", new { }, SecurityLevel.L2);
+
+        Assert.Equal(Encoding.UTF8.GetBytes("{}"), OpenL2(client, draft));
+    }
+
+    [Fact]
+    public void 非有限浮点_抛配置类本地异常且不触网()
+    {
+        var transport = new RecordingTransport();
+        var client = WopClientTests.RsaBuilder().Build(transport);
+
+        var nan = Assert.Throws<WopException>(() => client.Execute("POST", "/p", new { amount = double.NaN }, SecurityLevel.L0));
+        var posInf = Assert.Throws<WopException>(() => client.BuildRequest("POST", "/p", new { amount = double.PositiveInfinity }, SecurityLevel.L0));
+        var negInf = Assert.Throws<WopException>(() => client.BuildRequest("POST", "/p", new { amount = double.NegativeInfinity }, SecurityLevel.L0));
+
+        foreach (var ex in new[] { nan, posInf, negInf })
+        {
+            Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+            Assert.Contains("body 无法序列化为 JSON", ex.Message);
+        }
+        Assert.Equal(0, transport.Calls);
     }
 
     // ==================== 重载族：选项透传 ====================

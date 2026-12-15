@@ -124,6 +124,10 @@ VerifyResult c = client.VerifyCallback(callbackUrl, headersFromBody, rawBody);
 | `byte[]`、`string` | 原文 | 原字节；字符串按 UTF-8 发送，不加 JSON 引号 |
 | DTO、`record`、匿名对象、集合 | `System.Text.Json` 编码 | UTF-8 JSON |
 
+L2 下「无 body」三形态非法：`null`、`byte[0]`、`""`（经 `byte[]?` 或 `object?` 重载传入）在构造请求时即抛
+`WopException`（`WopErrorCode.Config`，消息「L2 加密需要非空 body」，附录 O O5）。`new { }` 编码为 `"{}"`
+非空，L2 正常加密。
+
 ```csharp
 var draft = client.BuildRequest("POST", "/api/v1/pay",
     new { orderNo = "20260829001", amount = 100 }, SecurityLevel.L0);

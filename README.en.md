@@ -130,6 +130,10 @@ argument to wire bytes locally, then the existing signing, digest and encryption
 | `byte[]`, `string` | raw | the bytes; a string is sent as UTF-8 text, never JSON-quoted |
 | DTO, `record`, anonymous object, collection | `System.Text.Json` | UTF-8 JSON |
 
+At L2 the none forms are rejected: `null`, `byte[0]` and `""` (via either the `byte[]?` or the `object?` overloads)
+throw `WopException` (`WopErrorCode.Config`, message "L2 加密需要非空 body", Appendix O O5) while the request is
+built. `new { }` encodes to `"{}"`, which is non-empty and encrypts normally at L2.
+
 ```csharp
 var draft = client.BuildRequest("POST", "/api/v1/pay",
     new { orderNo = "20260829001", amount = 100 }, SecurityLevel.L0);
