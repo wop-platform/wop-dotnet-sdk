@@ -406,6 +406,49 @@ public sealed class WopClient
     {
         return headers.TryGetValue(name, out var v) ? v : "";
     }
+
+    /// <summary>对象 body 出向构造：DTO/record/集合由 System.Text.Json 编码为 UTF-8 JSON，
+    /// byte[]/string 按原文发送；其余语义同
+    /// <see cref="BuildRequest(string,string,byte[],SecurityLevel)"/>。</summary>
+    public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level) =>
+        BuildRequest(method, path, RequestBody.Encode(body), level);
+
+    /// <summary>语义同 <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
+    public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level, string? requestId) =>
+        BuildRequest(method, path, RequestBody.Encode(body), level, requestId);
+
+    /// <summary>语义同 <see cref="BuildRequest(string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
+    public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level,
+        string? requestId, string? subMchId) =>
+        BuildRequest(method, path, RequestBody.Encode(body), level, requestId, subMchId);
+
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
+    public VerifyResult Execute(string method, string path, object? body, SecurityLevel level) =>
+        Execute(method, path, RequestBody.Encode(body), level);
+
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
+    public VerifyResult Execute(string method, string path, object? body, SecurityLevel level, string? requestId) =>
+        Execute(method, path, RequestBody.Encode(body), level, requestId);
+
+    /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
+    public VerifyResult Execute(string method, string path, object? body, SecurityLevel level,
+        string? requestId, string? subMchId) =>
+        Execute(method, path, RequestBody.Encode(body), level, requestId, subMchId);
+
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
+    public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, object? body, SecurityLevel level) =>
+        Execute(transport, method, path, RequestBody.Encode(body), level);
+
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?)"/>，body 为对象时本地编码。</summary>
+    public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, object? body, SecurityLevel level, string? requestId) =>
+        Execute(transport, method, path, RequestBody.Encode(body), level, requestId);
+
+    /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel,string?,string?)"/>，body 为对象时本地编码。</summary>
+    public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, object? body, SecurityLevel level, string? requestId, string? subMchId) =>
+        Execute(transport, method, path, RequestBody.Encode(body), level, requestId, subMchId);
 }
 
 /// <summary>WopClient 构建器（spec §2 概念 API 的 .NET 惯用映射）。

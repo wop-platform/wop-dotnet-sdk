@@ -64,12 +64,21 @@ Wop.Sdk.WopClient
 Wop.Sdk.WopClient.BuildRequest(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level) -> Wop.Sdk.RequestDraft!
 Wop.Sdk.WopClient.BuildRequest(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId) -> Wop.Sdk.RequestDraft!
 Wop.Sdk.WopClient.BuildRequest(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> Wop.Sdk.RequestDraft!
+Wop.Sdk.WopClient.BuildRequest(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level) -> Wop.Sdk.RequestDraft!
+Wop.Sdk.WopClient.BuildRequest(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId) -> Wop.Sdk.RequestDraft!
+Wop.Sdk.WopClient.BuildRequest(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> Wop.Sdk.RequestDraft!
 Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
 Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
 Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
+Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, object? body, Wop.Sdk.SecurityLevel level) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
+Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
+Wop.Sdk.WopClient.Execute(Wop.Sdk.IWopTransport! transport, string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> (Wop.Sdk.VerifyResult! Result, Wop.Sdk.TransportResponse! Response)
 Wop.Sdk.WopClient.Execute(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level) -> Wop.Sdk.VerifyResult!
 Wop.Sdk.WopClient.Execute(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId) -> Wop.Sdk.VerifyResult!
 Wop.Sdk.WopClient.Execute(string! method, string! path, byte[]? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> Wop.Sdk.VerifyResult!
+Wop.Sdk.WopClient.Execute(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level) -> Wop.Sdk.VerifyResult!
+Wop.Sdk.WopClient.Execute(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId) -> Wop.Sdk.VerifyResult!
+Wop.Sdk.WopClient.Execute(string! method, string! path, object? body, Wop.Sdk.SecurityLevel level, string? requestId, string? subMchId) -> Wop.Sdk.VerifyResult!
 Wop.Sdk.WopClient.Suite.get -> Wop.Sdk.AlgorithmSuite!
 Wop.Sdk.WopClient.VerifyCallback(string! callbackUrl, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, byte[]? body) -> Wop.Sdk.VerifyResult!
 Wop.Sdk.WopClient.VerifyResponse(string! method, string! path, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, byte[]? body) -> Wop.Sdk.VerifyResult!

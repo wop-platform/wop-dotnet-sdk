@@ -113,6 +113,39 @@ VerifyResult c = client.VerifyCallback(callbackUrl, headersFromBody, rawBody);
 - **模糊**（防 oracle，文案钉死不区分原因细节）：验签失败 `VERIFY_FAILED`（"签名验证失败"）、
   解密失败 `DECRYPT_FAILED`（"解密失败"）——GCM tag 失败 / 密钥不符 / DEK 解包失败对外同句
 
+## 请求 body 传参（DTO / 原文 / 无 body）
+
+`BuildRequest` 与 `Execute` 的每个 body 重载都有 `object? body` 版本。SDK 在本地把入参归一为 wire 字节，
+再进入签名、摘要、加密链路：
+
+| 入参 | 处理 | 线上 body |
+|------|------|-----------|
+| `null`、`byte[0]`、`""` | 无 body | 空（`x-wop-content-digest` 头缺席，D2） |
+| `byte[]`、`string` | 原文 | 原字节；字符串按 UTF-8 发送，不加 JSON 引号 |
+| DTO、`record`、匿名对象、集合 | `System.Text.Json` 编码 | UTF-8 JSON |
+
+L2 下「无 body」三形态非法：`null`、`byte[0]`、`""`（经 `byte[]?` 或 `object?` 重载传入）在构造请求时即抛
+`WopException`（`WopErrorCode.Config`，消息「L2 加密需要非空 body」，附录 O O5）。`new { }` 编码为 `"{}"`
+非空，L2 正常加密。
+
+```csharp
+var draft = client.BuildRequest("POST", "/api/v1/pay",
+    new { orderNo = "20260829001", amount = 100 }, SecurityLevel.L0);
+
+// 等价于手写：client.BuildRequest("POST", "/api/v1/pay",
+//     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
+```
+
+摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码失败（循环引用、不支持的类型）
+在签名与任何网络 IO 之前抛 `WopException`（`WopErrorCode.Config`）；getter 自行抛出的其他异常原样上抛。
+属性命名、字段顺序、浮点格式与 Unicode 转义全由 `System.Text.Json` 默认选项决定（PascalCase 原样保留，
+不自动转小驼峰），需要小驼峰请在 DTO 上标 `[JsonPropertyName]`。SDK 不承诺与其他语言 SDK 的 JSON 字节一致。
+`null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。
+
+已知边界：内置 `HttpClientTransport` 对任何非空 body 一律标 `Content-Type: application/json`（既有
+`byte[]` 链路同此行为），因此 `string` 原文请求也会带 JSON 媒体类型；需要其他媒体类型时请自备
+`IWopTransport` 实现，或直接传已编码的 `byte[]`。
+
 ## 破坏性变更与预留字段
 
 - **破坏性变更**：一站式调用（`Execute`/`ExecuteAsync`）收到网关**非 2xx** 响应时现抛
