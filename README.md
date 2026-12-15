@@ -136,10 +136,22 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
-摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码失败（循环引用、不支持的类型）
-在签名与任何网络 IO 之前抛 `WopException`（`WopErrorCode.Config`）；getter 自行抛出的其他异常原样上抛。
-属性命名、字段顺序、浮点格式与 Unicode 转义全由 `System.Text.Json` 默认选项决定（PascalCase 原样保留，
-不自动转小驼峰），需要小驼峰请在 DTO 上标 `[JsonPropertyName]`。SDK 不承诺与其他语言 SDK 的 JSON 字节一致。
+对象编码遵循平台契约（附录 O6）：
+
+| 字段类型 | 线上表示 |
+|----------|----------|
+| `decimal` | 原 digits 的 JSON number，保留 scale、不带指数（`1.10`、`0.0000001`） |
+| `double`、`float` | 标准库最短往返表示，可带指数 |
+| `DateTime`、`DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`；亚秒非零追加 `.SSS`（毫秒，更细部分截断）。带时区的值换算到 +08:00 墙钟；`DateTimeKind.Unspecified` 按 +08:00 墙钟原样输出 |
+| `DateOnly` | `"yyyy-MM-dd"`（net8.0 目标） |
+| `null`、空对象、空数组 | 原样输出 `null`、`{}`、`[]` |
+| 非有限浮点、循环引用、`TimeSpan`、`TimeOnly`、不支持的类型 | 构造请求时抛 `WopException`（`WopErrorCode.Config`） |
+
+摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码失败在签名与任何网络 IO
+之前抛 `WopException`（`WopErrorCode.Config`）；getter 自行抛出的其他异常原样上抛。
+属性命名、字段顺序、Unicode 转义与 `[JsonPropertyName]` 沿用 `System.Text.Json` 默认选项
+（PascalCase 原样保留，不自动转小驼峰），需要小驼峰请在 DTO 上标 `[JsonPropertyName]`。
+除上表契约类型外，其他类型的 JSON 字节不承诺与其他语言 SDK 一致。
 `null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。
 
 已知边界：内置 `HttpClientTransport` 对任何非空 body 一律标 `Content-Type: application/json`（既有

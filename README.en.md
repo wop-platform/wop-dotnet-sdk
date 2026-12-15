@@ -142,11 +142,22 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
+Object encoding follows the platform contract (Appendix O6):
+
+| Field type | Wire representation |
+|------------|---------------------|
+| `decimal` | JSON number with the original digits, scale preserved, no exponent (`1.10`, `0.0000001`) |
+| `double`, `float` | standard shortest round-trip representation, exponent allowed |
+| `DateTime`, `DateTimeOffset` | `"yyyy-MM-dd HH:mm:ss"`; append `.SSS` when the sub-second part is non-zero (milliseconds, finer part truncated). Zoned values convert to the +08:00 wall clock; `DateTimeKind.Unspecified` is written as-is on the +08:00 wall clock |
+| `DateOnly` | `"yyyy-MM-dd"` (net8.0 target) |
+| `null`, empty object, empty array | written as-is: `null`, `{}`, `[]` |
+| non-finite floats, reference cycles, `TimeSpan`, `TimeOnly`, unsupported types | `WopException` (`WopErrorCode.Config`) while the request is built |
+
 The digest covers the final wire body: the encoded bytes at L0, the sealed envelope at L2. An encoding failure
-(reference cycle, unsupported type) throws `WopException` (`WopErrorCode.Config`) before signing and before any
-network IO; other exceptions thrown by a DTO getter propagate unchanged. Property naming, field order, float
-formatting and Unicode escaping all follow `System.Text.Json` defaults (PascalCase is kept as-is, never
-lower-camel automatically); annotate the DTO with `[JsonPropertyName]` when the contract needs other names.
+throws `WopException` (`WopErrorCode.Config`) before signing and before any network IO; other exceptions thrown
+by a DTO getter propagate unchanged. Property naming, field order, Unicode escaping and `[JsonPropertyName]`
+follow `System.Text.Json` defaults (PascalCase is kept as-is, never lower-camel automatically); annotate the
+DTO with `[JsonPropertyName]` when the contract needs other names. For types outside the contract table above,
 JSON bytes are not guaranteed to match other language SDKs. A `null` literal still binds the `byte[]?` overload,
 so existing callers keep their exact wire bytes.
 
