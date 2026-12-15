@@ -30,6 +30,9 @@ Wop.Sdk.HttpClientTransport.HttpClientTransport(System.Net.Http.HttpClient! clie
 Wop.Sdk.HttpClientTransport.HttpClientTransport(System.Net.Http.HttpMessageHandler! handler, string! baseUrl) -> void
 Wop.Sdk.HttpClientTransport.HttpClientTransport(string! baseUrl) -> void
 Wop.Sdk.HttpClientTransport.Send(Wop.Sdk.RequestDraft! draft) -> Wop.Sdk.TransportResponse!
+Wop.Sdk.HttpClientTransport.WithBaseUrl(string! baseUrl) -> Wop.Sdk.IWopRetargetableTransport!
+Wop.Sdk.IWopRetargetableTransport
+Wop.Sdk.IWopRetargetableTransport.WithBaseUrl(string! baseUrl) -> Wop.Sdk.IWopRetargetableTransport!
 Wop.Sdk.IWopTransport
 Wop.Sdk.IWopTransport.Send(Wop.Sdk.RequestDraft! draft) -> Wop.Sdk.TransportResponse!
 Wop.Sdk.RequestDraft
@@ -75,10 +78,12 @@ Wop.Sdk.WopClient.VerifyCallback(string! callbackUrl, System.Collections.Generic
 Wop.Sdk.WopClient.VerifyResponse(string! method, string! path, System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, string!>>! headers, byte[]? body) -> Wop.Sdk.VerifyResult!
 Wop.Sdk.WopClientBuilder
 Wop.Sdk.WopClientBuilder.AppKey(string! appKey) -> Wop.Sdk.WopClientBuilder!
+Wop.Sdk.WopClientBuilder.BackupServerRoots(System.Collections.Generic.IReadOnlyList<string!>! backupServerRoots) -> Wop.Sdk.WopClientBuilder!
 Wop.Sdk.WopClientBuilder.Build() -> Wop.Sdk.WopClient!
 Wop.Sdk.WopClientBuilder.Build(Wop.Sdk.IWopTransport! transport) -> Wop.Sdk.WopClient!
 Wop.Sdk.WopClientBuilder.ExpiredSeconds(long seconds) -> Wop.Sdk.WopClientBuilder!
 Wop.Sdk.WopClientBuilder.GatewayBaseUrl(string! baseUrl) -> Wop.Sdk.WopClientBuilder!
+Wop.Sdk.WopClientBuilder.MaxRetryCount(int maxRetryCount) -> Wop.Sdk.WopClientBuilder!
 Wop.Sdk.WopClientBuilder.MerchantPrivateKey(string! material) -> Wop.Sdk.WopClientBuilder!
 Wop.Sdk.WopClientBuilder.PlatformPublicKey(string! material) -> Wop.Sdk.WopClientBuilder!
 Wop.Sdk.WopClientBuilder.Suite(string! securityReq) -> Wop.Sdk.WopClientBuilder!
@@ -96,6 +101,7 @@ Wop.Sdk.WopErrorCode.VerifyFailed = 5 -> Wop.Sdk.WopErrorCode
 Wop.Sdk.WopException
 Wop.Sdk.WopException.ErrorCode.get -> Wop.Sdk.WopErrorCode
 Wop.Sdk.WopException.WopException(Wop.Sdk.WopErrorCode errorCode, string! message) -> void
+Wop.Sdk.WopException.WopException(Wop.Sdk.WopErrorCode errorCode, string! message, System.Exception? inner) -> void
 Wop.Sdk.WopGatewayResponseException
 Wop.Sdk.WopGatewayResponseException.Body.get -> byte[]!
 Wop.Sdk.WopGatewayResponseException.StatusCode.get -> int
