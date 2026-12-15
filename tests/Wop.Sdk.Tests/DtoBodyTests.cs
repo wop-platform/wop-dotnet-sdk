@@ -62,11 +62,13 @@ public class DtoBodyTests
     {
         public int Calls;
         public RequestDraft? Last;
+        public List<RequestDraft> Drafts { get; } = new();
 
         public TransportResponse Send(RequestDraft draft)
         {
             Calls++;
             Last = draft;
+            Drafts.Add(draft);
             return new TransportResponse(200, new Dictionary<string, string>(), Array.Empty<byte>());
         }
     }
@@ -265,5 +267,11 @@ public class DtoBodyTests
         Assert.Equal(expected, explicitTransport.Last!.WireBody);
         Assert.Equal("PLF-SUB-001", explicitTransport.Last.Headers[WopHeaders.SubMchId]);
         Assert.Equal(200, response.StatusCode);
+
+        // 每个 DTO Execute 重载都必须把 requestId 透传到签名头（丢弃即在此失败）
+        Assert.Equal("req-dto-003", instanceTransport.Drafts[1].Headers[WopHeaders.RequestId]);
+        Assert.Equal("req-dto-004", instanceTransport.Drafts[2].Headers[WopHeaders.RequestId]);
+        Assert.Equal("req-dto-005", explicitTransport.Drafts[1].Headers[WopHeaders.RequestId]);
+        Assert.Equal("req-dto-006", explicitTransport.Drafts[2].Headers[WopHeaders.RequestId]);
     }
 }

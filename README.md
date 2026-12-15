@@ -132,9 +132,15 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
-摘要覆盖编码后的字节；L2 加密的也是编码后的字节。编码失败（循环引用、不支持的类型）在签名与任何网络 IO
-之前抛 `WopException`（`WopErrorCode.Config`）。字段顺序、浮点格式与 Unicode 转义由 `System.Text.Json`
-决定，SDK 不承诺与其他语言 SDK 的 JSON 字节一致。`null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。
+摘要覆盖的就是最终线上 body：L0 是编码后的字节，L2 是加密后的信封字节。编码失败（循环引用、不支持的类型）
+在签名与任何网络 IO 之前抛 `WopException`（`WopErrorCode.Config`）；getter 自行抛出的其他异常原样上抛。
+属性命名、字段顺序、浮点格式与 Unicode 转义全由 `System.Text.Json` 默认选项决定（PascalCase 原样保留，
+不自动转小驼峰），需要小驼峰请在 DTO 上标 `[JsonPropertyName]`。SDK 不承诺与其他语言 SDK 的 JSON 字节一致。
+`null` 字面量仍绑定 `byte[]?` 重载，既有调用方行为不变。
+
+已知边界：内置 `HttpClientTransport` 对任何非空 body 一律标 `Content-Type: application/json`（既有
+`byte[]` 链路同此行为），因此 `string` 原文请求也会带 JSON 媒体类型；需要其他媒体类型时请自备
+`IWopTransport` 实现，或直接传已编码的 `byte[]`。
 
 ## 破坏性变更与预留字段
 

@@ -11,7 +11,9 @@ namespace Wop.Sdk;
 internal static class RequestBody
 {
     /// <summary>归一为 wire 字节；null 表示无 body（digest 头缺席，D2）。
-    /// 编码失败在签名与网络 IO 之前抛配置类明确错误，消息携带底层原因。</summary>
+    /// 序列化器拒绝编码（JsonException / NotSupportedException / ArgumentException）时，
+    /// 在签名与网络 IO 之前抛配置类明确错误，消息携带底层原因；
+    /// DTO getter 自行抛出的其他异常原样上抛，不封装。</summary>
     internal static byte[]? Encode(object? body)
     {
         if (body is null)

@@ -138,11 +138,17 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 //     JsonSerializer.SerializeToUtf8Bytes(new { orderNo = "20260829001", amount = 100 }), SecurityLevel.L0)
 ```
 
-The digest covers the encoded bytes; L2 encrypts the encoded bytes. An encoding failure (reference cycle,
-unsupported type) throws `WopException` (`WopErrorCode.Config`) before signing and before any network IO.
-Field order, float formatting and Unicode escaping are `System.Text.Json` decisions; JSON bytes are not
-guaranteed to match other language SDKs. A `null` literal still binds the `byte[]?` overload, so existing
-callers keep their exact wire bytes.
+The digest covers the final wire body: the encoded bytes at L0, the sealed envelope at L2. An encoding failure
+(reference cycle, unsupported type) throws `WopException` (`WopErrorCode.Config`) before signing and before any
+network IO; other exceptions thrown by a DTO getter propagate unchanged. Property naming, field order, float
+formatting and Unicode escaping all follow `System.Text.Json` defaults (PascalCase is kept as-is, never
+lower-camel automatically); annotate the DTO with `[JsonPropertyName]` when the contract needs other names.
+JSON bytes are not guaranteed to match other language SDKs. A `null` literal still binds the `byte[]?` overload,
+so existing callers keep their exact wire bytes.
+
+Known boundary: the built-in `HttpClientTransport` labels every non-empty body `Content-Type: application/json`
+(same as the existing `byte[]` path), so a raw `string` body is sent with the JSON media type. Supply your own
+`IWopTransport` or pre-encode to `byte[]` when a different media type is required.
 
 ## Vector Self-Test (conformance)
 
