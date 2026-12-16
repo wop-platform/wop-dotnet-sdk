@@ -195,8 +195,9 @@ public class FailoverTests
             Client(transport, new[] { Backup1, Backup2 }, 3)
                 .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
 
+        // 不可重试 = 原异常原样上抛（不包装成 K22 消息、不切备用）
         Assert.Single(transport.Urls);
-        Assert.Same(transport.Script[0], ex.InnerException);
+        Assert.Same(transport.Script[0], ex);
     }
 
     [Fact]
@@ -213,10 +214,11 @@ public class FailoverTests
     [Fact]
     public void 等价网关写法归一后去重()
     {
-        // 显式默认端口 + host 大小写不同 → 同一台网关，不得各占一次重试预算
+        // 显式 host 大写 + 显式默认端口 → 与主网关同址，归一后不得再占一个候选；
+        // 真正的备用仍须被尝试
         var transport = new ScriptedTransport(ConnectRefused(), "ok");
 
-        Client(transport, new[] { "https://PRIMARY.example.com/gateway" }, 3)
+        Client(transport, new[] { "https://PRIMARY.EXAMPLE.COM:443/gateway", Backup1 }, 3)
             .Execute("POST", "/v1/order", Body(), SecurityLevel.L0);
 
         Assert.Equal(new[] { Primary + "/v1/order", Backup1 + "/v1/order" }, transport.Urls);
