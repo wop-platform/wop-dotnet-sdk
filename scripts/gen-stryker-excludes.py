@@ -56,7 +56,7 @@ EQUIVALENT_LINES: dict[str, list[tuple[int, int]]] = {
     "EncryptedEnvelope.cs": [(33, 33)],
     "KeyCodec.cs":        [(59, 59)],
     "Transport.cs":       [(62, 62)],
-    "WopClient.cs":       [(185, 185), (409, 409)],
+    "WopClient.cs":       [(185, 185), (416, 416)],
     "WopCrypto.cs":       [(35, 35), (49, 49), (192, 195)],
     "AlgorithmSuite.cs":  [(40, 48)],
 }
@@ -76,7 +76,7 @@ ANCHORS: dict[tuple[str, int], str] = {
     ("KeyCodec.cs", 59): "if (t.Length == 0 || t.StartsWith",
     ("Transport.cs", 62): "_baseUrl = baseUrl ??",
     ("WopClient.cs", 185): "if (wireBody is { Length: > 0 })",
-    ("WopClient.cs", 409): "headers[name.ToLowerInvariant()]",
+    ("WopClient.cs", 416): "headers[name.ToLowerInvariant()]",
     ("WopCrypto.cs", 35): "buffer[i] = off >= 0",
     ("WopCrypto.cs", 49): "buffer[i] = off >= 0",
     ("WopCrypto.cs", 192): "if (key.Length != suite.CekLength",

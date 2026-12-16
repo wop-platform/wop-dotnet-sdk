@@ -180,8 +180,11 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 - **破坏性变更**：一站式调用（`Execute`/`ExecuteAsync`）收到网关**非 2xx** 响应时现抛
   `WopGatewayResponseException`（携带状态码与响应体），原行为为返回 `VerifyResult.Fail`；
   非 2xx 不进验签（§7.5），catch 该异常后按状态码/响应体自行处置。
-- **P2 预留未生效**：配置项 `backupServerRoots` 与 `httpClient.maxRetryCount` 当前仅解析与校验，
-  不参与出向传输（无备用根切换、无自动重试）；P2 接线前请勿依赖其行为。
+- **备用网关已生效**：候选集 = `[serverRoot] ++ backupServerRoots`（去重保序），尝试上限 `1 + min(maxRetryCount, 候选数 - 1)`；
+  仅连接阶段失败切下一台（`SocketException` 的 ConnectionRefused/HostNotFound/HostUnreachable/NetworkUnreachable/TryAgain），
+  读超时与任何 HTTP 状态码不重试；
+- **连接超时不切**：`TaskCanceledException` 对连接与读两阶段同类型，无法区分，按 K4 fail-safe 处理；
+- 未配 `backupServerRoots` 时不发生 Failover，底层异常原样上抛。
 
 ## 向量自测（conformance）
 

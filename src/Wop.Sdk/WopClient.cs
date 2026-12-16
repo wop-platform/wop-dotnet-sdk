@@ -323,8 +323,15 @@ public sealed class WopClient
     private TransportResponse SendWithFailover(RequestDraft draft)
     {
         var transport = _transport!;
-        // 未配备用网关：不接管地址，直接走单次投递（零行为变化）
-        if (_candidates.Length <= 1 || transport is not IWopRetargetableTransport retargetable)
+        // 未配备用网关：单次投递，仍显式下发目标地址——避免「注入 Transport 但未设
+        // baseUrl」时纯路径无法拼接（与其余五仓同口径）
+        if (_candidates.Length <= 1)
+        {
+            return transport is IWopRetargetableTransport single
+                ? single.WithBaseUrl(_candidates[0]).Send(draft)
+                : transport.Send(draft);
+        }
+        if (transport is not IWopRetargetableTransport retargetable)
         {
             return transport.Send(draft);
         }

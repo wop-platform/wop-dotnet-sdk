@@ -89,6 +89,20 @@ public class FailoverTests
     }
 
     [Fact]
+    public void 重试上限0_只试主网关且消息带上限()
+    {
+        // maxRetryCount=0 → 只试主网关；仍有未尝试候选，故报上限档而非「全部已尝试」
+        var transport = new ScriptedTransport(ConnectRefused());
+
+        var ex = Assert.Throws<WopException>(() =>
+            Client(transport, new[] { Backup1, Backup2 }, 0)
+                .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
+
+        Assert.Equal("网关地址不可用（已尝试 1 个，已达重试上限 0）", ex.Message);
+        Assert.Single(transport.Urls);
+    }
+
+    [Fact]
     public void 全部候选失败_消息报全部已尝试()
     {
         var transport = new ScriptedTransport(ConnectRefused());
@@ -115,6 +129,20 @@ public class FailoverTests
     }
 
     [Fact]
+    public void 尾斜杠归一后去重()
+    {
+        // 主网关带尾斜杠、备用同地址不带 → 归一后只剩一个候选，不发生 Failover
+        var transport = new ScriptedTransport(ConnectRefused());
+
+        var ex = Assert.Throws<WopException>(() =>
+            Client(transport, new[] { Primary }, 3)
+                .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
+
+        Assert.DoesNotContain("网关地址不可用", ex.Message);
+        Assert.Single(transport.Urls);
+    }
+
+    [Fact]
     public void 重复备用地址去重保序()
     {
         var transport = new ScriptedTransport(ConnectRefused(), "ok");
@@ -134,6 +162,8 @@ public class FailoverTests
             .Execute("POST", "/v1/order", Body(), SecurityLevel.L0);
 
         Assert.Single(transport.Urls);
+        // 单候选仍显式下发目标地址（避免注入 Transport 未设 baseUrl 时无法拼 URL）
+        Assert.Equal(Primary + "/v1/order", transport.Urls[0]);
     }
 
     [Fact]
