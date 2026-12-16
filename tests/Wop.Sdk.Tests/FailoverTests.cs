@@ -133,15 +133,28 @@ public class FailoverTests
     [Fact]
     public void 尾斜杠归一后去重()
     {
-        // 主网关带尾斜杠、备用同地址不带 → 归一后只剩一个候选，不发生 Failover
+        // 主网关不带尾斜杠、备用带尾斜杠 → 归一后只剩一个候选，不发生 Failover
         var transport = new ScriptedTransport(ConnectRefused());
 
         var ex = Assert.Throws<WopException>(() =>
-            Client(transport, new[] { Primary }, 3)
+            Client(transport, new[] { Primary + "/" }, 3)
                 .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
 
         Assert.DoesNotContain("网关地址不可用", ex.Message);
         Assert.Single(transport.Urls);
+    }
+
+    [Fact]
+    public void 路径大小写不同_不去重且按序切换()
+    {
+        // host 大小写归一在 NormalizeGatewayRoot 内完成；path 大小写敏感，两地址是两个候选
+        var backup = "https://primary.example.com/Gateway";
+        var transport = new ScriptedTransport(ConnectRefused(), "ok");
+
+        Client(transport, new[] { backup }, 3)
+            .Execute("POST", "/v1/order", Body(), SecurityLevel.L0);
+
+        Assert.Equal(new[] { Primary + "/v1/order", backup + "/v1/order" }, transport.Urls);
     }
 
     [Fact]

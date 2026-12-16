@@ -60,7 +60,8 @@ public sealed class WopClient
             var normalized = NormalizeGatewayRoot(root!);
             foreach (var existing in seen)
             {
-                if (string.Equals(existing, normalized, StringComparison.OrdinalIgnoreCase)) return;
+                // host 大小写已在 NormalizeGatewayRoot 归一；path 大小写敏感，须整串 Ordinal 比较
+                if (string.Equals(existing, normalized, StringComparison.Ordinal)) return;
             }
             seen.Add(normalized);
         }
@@ -72,15 +73,12 @@ public sealed class WopClient
     /// <summary>
     /// 网关根地址归一：scheme/host 小写、去默认端口、去尾斜杠（与 §3.4 校验同口径）。
     /// 否则同一台网关的「显式默认端口」或「大小写不同」写法会各占一次重试预算。
-    /// 解析失败（程序化构造绕过校验）时退回仅去尾斜杠。
     /// </summary>
     private static string NormalizeGatewayRoot(string root)
     {
         var trimmed = root.Trim().TrimEnd('/');
-        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
-        {
-            return trimmed;
-        }
+        // 构建期已校验为绝对 HTTPS 地址
+        var uri = new Uri(trimmed, UriKind.Absolute);
         // 手拼而非 GetLeftPart：避免对 path 做百分号重编码，改变实际请求地址
         var builder = new System.Text.StringBuilder();
         builder.Append(uri.Scheme.ToLowerInvariant()).Append("://").Append(uri.Host.ToLowerInvariant());
@@ -348,13 +346,13 @@ public sealed class WopClient
     /// <summary>同上；传输由调用方给定（显式 transport 的 Execute 重载复用同一套候选与判定）。</summary>
     private TransportResponse SendWithFailover(RequestDraft draft, IWopTransport transport)
     {
-        // 未配备用网关：单次投递，仍显式下发目标地址——避免「注入 Transport 但未设
-        // baseUrl」时纯路径无法拼接（与其余五仓同口径）
         if (_candidates.Length == 0)
         {
             // 未配置任何网关根地址：交给传输层按其自身配置发送
             return transport.Send(draft);
         }
+        // 单候选（未配备用网关）：单次投递，仍显式下发目标地址——避免「注入 Transport 但未设
+        // baseUrl」时纯路径无法拼接（与其余五仓同口径）
         if (_candidates.Length == 1)
         {
             return transport is IWopRetargetableTransport single
@@ -387,17 +385,8 @@ public sealed class WopClient
             ExhaustedMessage(attempted, _candidates.Length, _maxRetryCount), last);
     }
 
-    /// <summary>
-    /// pre-send 失败判定（§7.3/K4）：仅连接阶段失败可切换备用网关。
-    ///
-    /// 超时（<see cref="TaskCanceledException"/> / <see cref="OperationCanceledException"/>）
-    /// 一律不重试——HttpClient 无法区分连接超时与读超时，而读超时意味着请求体已发出，
-    /// 重试会造成非幂等 POST 重复提交。
-    ///
-    /// <see cref="SocketError.HostUnreachable"/> / <see cref="SocketError.NetworkUnreachable"/>
-    /// 同样不重试：它们既可能在连接阶段出现，也可能是请求发出后连接被重置时的表现，
-    /// 无法判别阶段即按 K4 fail-safe 处理。
-    /// </summary>
+    /// <summary>pre-send 失败判定（§7.3/K4）：仅连接阶段失败可切换备用网关；
+    /// 超时、HostUnreachable/NetworkUnreachable 无法判别阶段，一律不重试。</summary>
     private static bool IsPreSendFailure(WopException e)
     {
         for (var inner = e.InnerException; inner != null; inner = inner.InnerException)
