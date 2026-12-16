@@ -118,14 +118,16 @@ public class FailoverTests
     [Fact]
     public void 耗尽错误保留最后一次异常为InnerException()
     {
+        var first = ConnectRefused();
         var last = ConnectRefused();
-        var transport = new ScriptedTransport(last);
+        var transport = new ScriptedTransport(first, last);
 
         var ex = Assert.Throws<WopException>(() =>
             Client(transport, new[] { Backup1 }, 99)
                 .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
 
         Assert.Same(last, ex.InnerException);
+        Assert.NotSame(first, ex.InnerException);
     }
 
     [Fact]
@@ -178,6 +180,78 @@ public class FailoverTests
         Assert.Equal(1, transport.Calls);
     }
 
+    // ---------------- 阶段判定与候选归一（§7.3/K4）----------------
+
+    [Theory]
+    [InlineData(SocketError.HostUnreachable)]
+    [InlineData(SocketError.NetworkUnreachable)]
+    public void 主机或网络不可达不重试(SocketError error)
+    {
+        // 这两个错误码既可能出现在连接阶段，也可能是请求发出后连接被重置的形态；
+        // 无法判别阶段即按 K4 fail-safe 不重试（否则非幂等 POST 可能重复提交）
+        var transport = new ScriptedTransport(SocketErrorFailure(error), "ok");
+
+        var ex = Assert.Throws<WopException>(() =>
+            Client(transport, new[] { Backup1, Backup2 }, 3)
+                .Execute("POST", "/v1/order", Body(), SecurityLevel.L0));
+
+        Assert.Single(transport.Urls);
+        Assert.Same(transport.Script[0], ex.InnerException);
+    }
+
+    [Fact]
+    public void 显式传入的传输也按配置的备用网关切换()
+    {
+        var transport = new ScriptedTransport(ConnectRefused(), "ok");
+        var client = Client(new ScriptedTransport("ok"), new[] { Backup1, Backup2 }, 3);
+
+        client.Execute(transport, "POST", "/v1/order", Body(), SecurityLevel.L0);
+
+        Assert.Equal(new[] { Primary + "/v1/order", Backup1 + "/v1/order" }, transport.Urls);
+    }
+
+    [Fact]
+    public void 等价网关写法归一后去重()
+    {
+        // 显式默认端口 + host 大小写不同 → 同一台网关，不得各占一次重试预算
+        var transport = new ScriptedTransport(ConnectRefused(), "ok");
+
+        Client(transport, new[] { "https://PRIMARY.example.com/gateway" }, 3)
+            .Execute("POST", "/v1/order", Body(), SecurityLevel.L0);
+
+        Assert.Equal(new[] { Primary + "/v1/order", Backup1 + "/v1/order" }, transport.Urls);
+    }
+
+    [Fact]
+    public void 构建器拒绝非法网关地址()
+    {
+        var ex = Assert.Throws<WopException>(() =>
+            WopClientTests.RsaBuilder().GatewayBaseUrl("http://gw.example.com").Build());
+        Assert.Contains("HTTPS", ex.Message);
+
+        var backup = Assert.Throws<WopException>(() =>
+            WopClientTests.RsaBuilder()
+                .GatewayBaseUrl(Primary)
+                .BackupServerRoots(new[] { Backup1, "http://insecure.example.com" })
+                .Build());
+        Assert.Contains("backupServerRoots[1]", backup.Message);
+    }
+
+    [Fact]
+    public void 负重试次数被拒绝()
+    {
+        var ex = Assert.Throws<WopException>(() =>
+            WopClientTests.RsaBuilder().MaxRetryCount(-1).Build());
+        Assert.Contains("maxRetryCount 须非负", ex.Message);
+    }
+
+    static WopException SocketErrorFailure(SocketError error)
+    {
+        var socket = new SocketException((int)error);
+        var http = new HttpRequestException("send failed", socket);
+        return new WopException(WopErrorCode.Config, "HTTP 发送失败：" + http.Message, http);
+    }
+
     static WopException ConnectRefused()
     {
         var socket = new SocketException((int)SocketError.ConnectionRefused);
@@ -215,6 +289,9 @@ sealed class ScriptedTransport : IWopRetargetableTransport
 
     /// <summary>每次实际投递的目标地址。</summary>
     public List<string> Urls { get; } = new();
+
+    /// <summary>脚本本身（断言耗尽错误保留的是最后一次异常实例）。</summary>
+    public IReadOnlyList<object> Script => _script;
 
     /// <summary>每次实际投递的 x-wop-sign（验证「签名只做一次、跨候选一致」）。</summary>
     public List<string> SignHeaders { get; } = new();
