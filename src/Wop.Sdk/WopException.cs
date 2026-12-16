@@ -45,6 +45,14 @@ public sealed class WopException : Exception
         ErrorCode = errorCode;
     }
 
+    /// <summary>以底层原因构造（保留 inner 链供 Failover 判定 pre-send 可重试性，§7.3/K4；
+    /// Message 仍为对外文案）。</summary>
+    public WopException(WopErrorCode errorCode, string message, Exception? inner)
+        : base(message, inner)
+    {
+        ErrorCode = errorCode;
+    }
+
     /// <summary>构造模糊类错误（I7：文案钉死，细节不外泄）。</summary>
     public static WopException Fuzzy(WopErrorCode code) => new(
         code,
