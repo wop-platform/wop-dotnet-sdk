@@ -4,6 +4,9 @@
 - 基线: `8963081`
 - 范围: `src/Wop.Sdk/RequestBody.cs`（新增）、`src/Wop.Sdk/WopClient.cs` 的 9 个
   `object?` 重载、`tests/Wop.Sdk.Tests/DtoBodyTests.cs`、两份 `PublicAPI.Unshipped.txt`
+- 修订: 0.3.0-rc.2 起编码细节由 `0002-encoding-fidelity.md` 取代——「窄异常过滤边界」改为编码期间的
+  异常一律封为 `Config`，「直接用 SerializeToUtf8Bytes」的默认选项改为 SDK 私有选项（含 `IncludeFields`）。
+  下文保留 0.3.0-rc.1 的裁决原貌。
 
 ## 背景与裁决
 

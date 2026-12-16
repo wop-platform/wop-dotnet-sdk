@@ -9,7 +9,7 @@
 | 项 | 要求 |
 |----|------|
 | .NET SDK | **8.0.x / 9.0.x**（CI 矩阵成对：SDK 档↔测试档 8.0.x→`net8.0`、9.0.x→`net9.0`；本地全量门用 9.0.x。`netstandard2.0` 目标的引用程序集由 `Microsoft.NETFramework.ReferenceAssemblies` 自动补齐） |
-| 目标框架 | 主库 `net8.0` + `netstandard2.0` 多目标（`src/Wop.Sdk/Wop.Sdk.csproj`）；测试项目 `net8.0;net9.0` 多目标（`tests/Wop.Sdk.Tests`） |
+| 目标框架 | 主库 `net8.0` + `netstandard2.0` 多目标（`src/Wop.Sdk/Wop.Sdk.csproj`）；测试项目 `net8.0;net9.0` 多目标（`tests/Wop.Sdk.Tests`，以及绑定主库 netstandard2.0 资产的 `tests/Wop.Sdk.NetStandard2.Tests`） |
 | 密码依赖 | [BouncyCastle.Cryptography](https://www.nuget.org/packages/BouncyCastle.Cryptography) 2.5.1（唯一指定路径，E5；禁止引入其他密码库） |
 | 测试栈 | xUnit 2.9.2 + Microsoft.NET.Test.Sdk 17.11.1 + coverlet.msbuild 6.0.2 |
 | 解决方案 | 根目录 `Wop.Sdk.sln`（`src/Wop.Sdk` + `tests/Wop.Sdk.Tests`） |
@@ -30,6 +30,7 @@ SDK 8.0.x 无法还原/构建 `net9.0` 目标（NETSDK1045），故测试项目 
 # ① 还原（测试项目按档收窄；restore 无 -f 用 -p:TargetFrameworks，且全局属性会
 #    传导进项目引用剪掉主库 TFM——主库全 TFM restore 必须放最后）
 dotnet restore tests/Wop.Sdk.Tests/Wop.Sdk.Tests.csproj -p:TargetFrameworks=net8.0
+dotnet restore tests/Wop.Sdk.NetStandard2.Tests/Wop.Sdk.NetStandard2.Tests.csproj -p:TargetFrameworks=net8.0
 dotnet restore src/Wop.Sdk/Wop.Sdk.csproj
 
 # ② 主库全 TFM 构建（零警告容忍：-warnaserror + csproj 内 TreatWarningsAsErrors）
@@ -44,10 +45,13 @@ dotnet test tests/Wop.Sdk.Tests/Wop.Sdk.Tests.csproj -f net8.0 --no-restore \
   -p:Threshold=98 \
   '-p:ThresholdType="line,branch"' \
   -p:CoverletOutputFormat=opencover
+
+# ⑤ netstandard2.0 资产用例（只在该资产编译的分支；不参与覆盖率门禁）
+dotnet test tests/Wop.Sdk.NetStandard2.Tests/Wop.Sdk.NetStandard2.Tests.csproj -f net8.0 --no-restore
 ```
 
 - **覆盖率门禁**：coverlet 同时校验**行覆盖率与分支覆盖率**，任一低于 **98%** 即测试步骤失败；工作目标为 100%。`ThresholdType` 只认 `line`/`branch`/`method`——`both` 是非法值会被静默忽略，CI 实际钉 `"line,branch"`（内层引号防 MSBuild 逗号分词）。
-- **警告即错误**：任何编译警告都会使构建失败，提交前先本地跑通上述四步。
+- **警告即错误**：任何编译警告都会使构建失败，提交前先本地跑通上述五步。
 - 覆盖率闭合必须在**全部语义变更之后**做终局测量——中途达标的数字会被后续分支稀释。
 
 ## 3. 公共 API 快照门禁（RS0016/RS0017）

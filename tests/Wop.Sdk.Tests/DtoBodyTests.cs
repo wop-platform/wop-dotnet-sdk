@@ -184,10 +184,13 @@ public class DtoBodyTests
     }
 
     [Fact]
-    public void 非序列化器异常_原样上抛()
+    public void 序列化器之外的异常_同样封为配置类错误()
     {
-        Assert.Throws<InvalidOperationException>(
+        var ex = Assert.Throws<WopException>(
             () => Client().BuildRequest("POST", "/p", new ForeignGetter(), SecurityLevel.L0));
+
+        Assert.Equal(WopErrorCode.Config, ex.ErrorCode);
+        Assert.Contains("body 无法序列化为 JSON：getter 抛非序列化器异常", ex.Message);
     }
 
     static byte[] OpenL2(WopClient client, RequestDraft draft)
