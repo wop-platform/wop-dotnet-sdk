@@ -180,10 +180,11 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 - **破坏性变更**：一站式调用（`Execute`/`ExecuteAsync`）收到网关**非 2xx** 响应时现抛
   `WopGatewayResponseException`（携带状态码与响应体），原行为为返回 `VerifyResult.Fail`；
   非 2xx 不进验签（§7.5），catch 该异常后按状态码/响应体自行处置。
-- **备用网关已生效**：候选集 = `[serverRoot] ++ backupServerRoots`（去重保序），尝试上限 `1 + min(maxRetryCount, 候选数 - 1)`；
-  仅连接阶段失败切下一台（`SocketException` 的 ConnectionRefused/HostNotFound/HostUnreachable/NetworkUnreachable/TryAgain），
-  读超时与任何 HTTP 状态码不重试；
+- **备用网关已生效**：候选集 = `[serverRoot] ++ backupServerRoots`（去重保序，host 小写归一、path 区分大小写），尝试上限 `1 + min(maxRetryCount, 候选数 - 1)`；
+  仅连接阶段失败切下一台（`SocketException` 的 ConnectionRefused/HostNotFound/TryAgain），
+  读超时、`HostUnreachable`/`NetworkUnreachable` 与任何 HTTP 状态码不重试；
 - **连接超时不切**：`TaskCanceledException` 对连接与读两阶段同类型，无法区分，按 K4 fail-safe 处理；
+- **非 Wop 异常不切**：自定义 `IWopRetargetableTransport` 抛出的裸异常（如 `HttpRequestException`）不进入 Failover 判定，原样上抛、不切备用（§7.3「其他 SDK 异常不可重试」）；
 - 未配 `backupServerRoots` 时不发生 Failover，底层异常原样上抛。
 
 ## 向量自测（conformance）
