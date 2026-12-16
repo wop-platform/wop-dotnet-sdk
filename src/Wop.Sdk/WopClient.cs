@@ -385,8 +385,8 @@ public sealed class WopClient
             ExhaustedMessage(attempted, _candidates.Length, _maxRetryCount), last);
     }
 
-    /// <summary>pre-send 失败判定（§7.3/K4）：仅连接阶段失败可切换备用网关；
-    /// 超时、HostUnreachable/NetworkUnreachable 无法判别阶段，一律不重试。</summary>
+    /// <summary>pre-send 失败判定（§7.3/K4）：仅白名单 ConnectionRefused/HostNotFound/TryAgain 可切（附录 F）；
+    /// 超时与白名单外错误按 K4 fail-safe 不重试。</summary>
     private static bool IsPreSendFailure(WopException e)
     {
         for (var inner = e.InnerException; inner != null; inner = inner.InnerException)
