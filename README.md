@@ -71,6 +71,26 @@ SDK 在签名前写入 `x-wop-sub-mch-id`，并自动纳入 `x-wop-sign` 的 sig
 请求头集合与签名与旧版逐字节一致（AC-20）。该头仅在网关子商户灰度放行且应用为
 ISV 应用（`app_type=20`）时生效。
 
+## 请求级 serverRoot 覆盖（K3）
+
+单笔请求换网关地址（如指向 UAT 环境核对）时，按请求传 `serverRoot`：
+
+```csharp
+var r = client.Execute(
+    "POST", "/api/v1/orders", body, SecurityLevel.L0,
+    requestId: null, subMchId: null, serverRoot: "https://gw-uat.example.com/gateway");
+```
+
+覆盖值过与构造期相同的校验与归一（HTTPS 绝对 URL、host 小写、去尾斜杠、拒绝
+query/fragment），非法值调用期即抛 `WopException`（`WopErrorCode.Config`）。覆盖生效时
+本笔候选集整组替换为该地址：备用网关与 Failover 全部关闭，失败异常原样上抛（无耗尽
+消息）、已签名请求只构建一次。不传或纯空白 = 使用全局 `serverRoot`/`backupServerRoots`，
+请求与既有版本逐字节一致。
+
+覆盖地址显式下发给 transport（完整 URL）：自定义传输需实现 `IWopRetargetableTransport`
+才会收到该地址（经 `WithBaseUrl`）；仅实现 `IWopTransport` 的传输按 §7.1 降级为单次投递
+（走其自身构造地址），不报错。需要感知覆盖地址的自定义传输请实现 retargetable 接口。
+
 ## 密钥准备（D12 分发契约）
 
 密钥入参为字符串（PEM 或 Base64 单行），SDK 内部解析；解析失败返回配置类**明确**错误（帮助集成自查）。
