@@ -82,7 +82,7 @@ var r = client.Execute(
 ```
 
 覆盖值过与构造期相同的校验与归一（HTTPS 绝对 URL、host 小写、去尾斜杠、拒绝
-query/fragment），非法值调用期即抛 `WopException`（`WopErrorCode.Config`）。覆盖生效时
+query/fragment 与 user-info），非法值调用期即抛 `WopException`（`WopErrorCode.Config`）。覆盖生效时
 本笔候选集整组替换为该地址：备用网关与 Failover 全部关闭，失败异常原样上抛（无耗尽
 消息）、已签名请求只构建一次。不传或纯空白 = 使用全局 `serverRoot`/`backupServerRoots`，
 请求与既有版本逐字节一致。
@@ -200,6 +200,8 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
 - **破坏性变更**：一站式调用（`Execute`/`ExecuteAsync`）收到网关**非 2xx** 响应时现抛
   `WopGatewayResponseException`（携带状态码与响应体），原行为为返回 `VerifyResult.Fail`；
   非 2xx 不进验签（§7.5），catch 该异常后按状态码/响应体自行处置。
+- **网关地址拒绝 user-info**：构造期（`serverRoot`、`backupServerRoots`）与请求级 `serverRoot` 覆盖含非空
+  user-info 时现抛 `WopException`（`WopErrorCode.Config`），原行为为接受并静默剥离凭据。
 - **备用网关已生效**：候选集 = `[serverRoot] ++ backupServerRoots`（去重保序，host 小写归一、path 区分大小写），尝试上限 `1 + min(maxRetryCount, 候选数 - 1)`；
   仅连接阶段失败切下一台（`SocketException` 的 ConnectionRefused/HostNotFound/TryAgain），
   读超时、`HostUnreachable`/`NetworkUnreachable` 与任何 HTTP 状态码不重试；
