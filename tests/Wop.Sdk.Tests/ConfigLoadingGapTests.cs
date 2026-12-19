@@ -260,6 +260,22 @@ public class ConfigLoadingGapTests
     }
 
     [Fact]
+    public void Validate_gatewayUrl空userInfo_放行()
+    {
+        Assert.Equal("https://gw.example.com/gateway",
+            ConfigValidator.ValidateGatewayUrl("https://@gw.example.com/gateway", "x"));
+    }
+
+    [Theory]
+    [InlineData("https://user:pass@gw.example.com/gateway")]
+    [InlineData("https://:@gw.example.com/gateway")]
+    public void Validate_gatewayUrl含userInfo_拒绝(string url)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl("  " + url + "  ", "serverRoot"));
+        Assert.Equal("serverRoot 不得含 user-info: " + url, ex.Message);
+    }
+
+    [Fact]
     public void ValidateApiPath_负例集()
     {
         Assert.Throws<WopException>(() => ConfigValidator.ValidateApiPath("  "));

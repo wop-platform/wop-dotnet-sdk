@@ -82,7 +82,7 @@ var r = client.Execute(
 ```
 
 覆盖值过与构造期相同的校验与归一（HTTPS 绝对 URL、host 小写、去尾斜杠、拒绝
-query/fragment），非法值调用期即抛 `WopException`（`WopErrorCode.Config`）。覆盖生效时
+query/fragment 与 user-info），非法值调用期即抛 `WopException`（`WopErrorCode.Config`）。覆盖生效时
 本笔候选集整组替换为该地址：备用网关与 Failover 全部关闭，失败异常原样上抛（无耗尽
 消息）、已签名请求只构建一次。不传或纯空白 = 使用全局 `serverRoot`/`backupServerRoots`，
 请求与既有版本逐字节一致。

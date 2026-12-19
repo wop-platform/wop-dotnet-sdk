@@ -122,6 +122,31 @@ public class WopConfigLoaderTests
     }
 
     [Fact]
+    public void Load_serverRoot含userInfo_拒绝()
+    {
+        var ex = Assert.Throws<WopException>(() =>
+            WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://user:pass@gw.example.com/gateway"))));
+        Assert.Contains("serverRoot 不得含 user-info", ex.Message);
+    }
+
+    [Fact]
+    public void Load_backup含userInfo_逐项拒绝()
+    {
+        var json = ValidConfigJson().Replace(
+            "\"expiredSeconds\": 1800",
+            "\"backupServerRoots\": [\"https://b.example.com/gateway\", \"https://user:pass@b2.example.com/gateway\"],\n  \"expiredSeconds\": 1800");
+        var ex = Assert.Throws<WopException>(() => WopConfigLoader.Load(WriteTempConfig(json)));
+        Assert.Contains("backupServerRoots[1] 不得含 user-info", ex.Message);
+    }
+
+    [Fact]
+    public void Load_serverRoot空userInfo_放行()
+    {
+        var config = WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://@gw.example.com/gateway")));
+        Assert.Equal("https://gw.example.com/gateway", config.ServerRoot);
+    }
+
+    [Fact]
     public void Load_expiredSeconds非正_拒绝()
     {
         var json = ValidConfigJson().Replace("\"expiredSeconds\": 1800", "\"expiredSeconds\": 0");

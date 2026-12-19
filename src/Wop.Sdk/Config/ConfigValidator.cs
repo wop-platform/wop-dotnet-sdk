@@ -79,7 +79,7 @@ internal static class ConfigValidator
             raw.Transport);
     }
 
-    /// <summary>K20：HTTPS 绝对 URL，拒绝 query/fragment。</summary>
+    /// <summary>K20：HTTPS 绝对 URL，拒绝 query/fragment 与 user-info。</summary>
     internal static string ValidateGatewayUrl(string value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -99,6 +99,10 @@ internal static class ConfigValidator
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
             throw Config(fieldName + " 不得含 query 或 fragment: " + trimmed);
+        }
+        if (!string.IsNullOrEmpty(uri.UserInfo))
+        {
+            throw Config(fieldName + " 不得含 user-info: " + trimmed);
         }
         if (string.IsNullOrEmpty(uri.Host))
         {
