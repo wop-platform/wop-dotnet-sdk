@@ -19,14 +19,14 @@ public class WopConfigLoaderTests
 
     static string K(string name, string field) => Keys.GetProperty(name).GetProperty(field).GetString()!;
 
-    static string WriteTempConfig(string json)
+    internal static string WriteTempConfig(string json)
     {
         var path = Path.Combine(Path.GetTempPath(), "wop-config-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(path, json, Encoding.UTF8);
         return path;
     }
 
-    static string ValidConfigJson(string? serverRoot = null)
+    internal static string ValidConfigJson(string? serverRoot = null)
     {
         // 普通拼接而非 raw string：JSON 花括号与 raw 定界符交错会被截断（P0 遗留语法破损）
         return "{\n" +

@@ -88,23 +88,27 @@ internal static class ConfigValidator
         }
 
         var trimmed = value.Trim();
+        // 解析不出 host 且原串含 @：解析器没把 @ 前段识别成 user-info，地址里可能带凭据，只报类别不回显
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
             if (HasNonEmptyUserInfo(trimmed))
             {
                 throw Config(fieldName + " 不得含 user-info");
             }
-            throw Config(fieldName + " 不是合法 URL");
+            throw Config(trimmed.IndexOf('@') < 0
+                ? fieldName + " 不是合法 URL: " + trimmed
+                : fieldName + " 不是合法 URL");
         }
 
         var display = RedactUserInfo(trimmed, uri);
+        var echo = string.IsNullOrEmpty(uri.Host) && trimmed.IndexOf('@') >= 0 ? "" : ": " + display;
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            throw Config(fieldName + " 须为 HTTPS 绝对 URL: " + display);
+            throw Config(fieldName + " 须为 HTTPS 绝对 URL" + echo);
         }
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw Config(fieldName + " 不得含 query 或 fragment: " + display);
+            throw Config(fieldName + " 不得含 query 或 fragment" + echo);
         }
         if (!string.IsNullOrEmpty(uri.UserInfo))
         {
@@ -114,7 +118,7 @@ internal static class ConfigValidator
         }
         if (string.IsNullOrEmpty(uri.Host))
         {
-            throw Config(fieldName + " 不是合法 URL: " + display);
+            throw Config(fieldName + " 不是合法 URL" + echo);
         }
 
         var path = uri.AbsolutePath;

@@ -202,6 +202,10 @@ var draft = client.BuildRequest("POST", "/api/v1/pay",
   非 2xx 不进验签（§7.5），catch 该异常后按状态码/响应体自行处置。
 - **网关地址拒绝 user-info**：构造期（`serverRoot`、`backupServerRoots`）与请求级 `serverRoot` 覆盖含非空
   user-info 时现抛 `WopException`（`WopErrorCode.Config`），原行为为接受并静默剥离凭据。
+- **网关地址拒绝文案**：含 user-info 的拒绝只报 host（如 `serverRoot 不得含 user-info: gw.example.com`，
+  不含端口与路径；解析不出 host 时不带 host），原行为为回显完整地址；其余拒绝（非 HTTPS、含 query/fragment、
+  非法 URL）回显的地址一律剥离 user-info。解析不出 host 时：原串含 `@` 只报类别、不回显地址，
+  原串不含 `@` 照旧回显原地址。
 - **备用网关已生效**：候选集 = `[serverRoot] ++ backupServerRoots`（去重保序，host 小写归一、path 区分大小写），尝试上限 `1 + min(maxRetryCount, 候选数 - 1)`；
   仅连接阶段失败切下一台（`SocketException` 的 ConnectionRefused/HostNotFound/TryAgain），
   读超时、`HostUnreachable`/`NetworkUnreachable` 与任何 HTTP 状态码不重试；
