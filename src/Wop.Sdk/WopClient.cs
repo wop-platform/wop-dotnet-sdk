@@ -753,7 +753,7 @@ public sealed class WopClientBuilder
         {
             throw new WopException(WopErrorCode.Config, "maxRetryCount 须非负");
         }
-        // §3.4/K20：程序化构建的网关地址与 JSON 路径同口径校验（HTTPS 绝对 URL、无 query/fragment），
+        // §3.4/K20：程序化构建的网关地址与 JSON 路径同口径校验（HTTPS 绝对 URL、无 query/fragment/user-info），
         // 否则未校验的备用地址会把已签名请求送到 HTTP 或非法主机
         var validatedPrimary = string.IsNullOrWhiteSpace(GatewayBaseUrlValue)
             ? null

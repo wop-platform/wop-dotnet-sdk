@@ -19,14 +19,14 @@ public class WopConfigLoaderTests
 
     static string K(string name, string field) => Keys.GetProperty(name).GetProperty(field).GetString()!;
 
-    static string WriteTempConfig(string json)
+    internal static string WriteTempConfig(string json)
     {
         var path = Path.Combine(Path.GetTempPath(), "wop-config-" + Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(path, json, Encoding.UTF8);
         return path;
     }
 
-    static string ValidConfigJson(string? serverRoot = null)
+    internal static string ValidConfigJson(string? serverRoot = null)
     {
         // 普通拼接而非 raw string：JSON 花括号与 raw 定界符交错会被截断（P0 遗留语法破损）
         return "{\n" +
@@ -119,6 +119,33 @@ public class WopConfigLoaderTests
             "\"backupServerRoots\": [\"https://b.example.com/gateway#frag\"],\n  \"expiredSeconds\": 1800");
         var ex = Assert.Throws<WopException>(() => WopConfigLoader.Load(WriteTempConfig(json)));
         Assert.Contains("backupServerRoots[0]", ex.Message);
+    }
+
+    [Fact]
+    public void Load_serverRoot含userInfo_拒绝()
+    {
+        var ex = Assert.Throws<WopException>(() =>
+            WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://user:pass@gw.example.com:8443/gateway"))));
+        Assert.Equal("serverRoot 不得含 user-info: gw.example.com", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Fact]
+    public void Load_backup含userInfo_逐项拒绝()
+    {
+        var json = ValidConfigJson().Replace(
+            "\"expiredSeconds\": 1800",
+            "\"backupServerRoots\": [\"https://b.example.com/gateway\", \"https://user:pass@b2.example.com/gateway\"],\n  \"expiredSeconds\": 1800");
+        var ex = Assert.Throws<WopException>(() => WopConfigLoader.Load(WriteTempConfig(json)));
+        Assert.Equal("backupServerRoots[1] 不得含 user-info: b2.example.com", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Fact]
+    public void Load_serverRoot空userInfo_放行()
+    {
+        var config = WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://@gw.example.com/gateway")));
+        Assert.Equal("https://gw.example.com/gateway", config.ServerRoot);
     }
 
     [Fact]

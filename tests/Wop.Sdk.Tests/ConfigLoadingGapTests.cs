@@ -260,6 +260,105 @@ public class ConfigLoadingGapTests
     }
 
     [Fact]
+    public void Validate_gatewayUrl空userInfo_放行()
+    {
+        Assert.Equal("https://gw.example.com/gateway",
+            ConfigValidator.ValidateGatewayUrl("https://@gw.example.com/gateway", "x"));
+    }
+
+    [Theory]
+    [InlineData("https://user:pass@gw.example.com:8443/gateway", "gw.example.com")]
+    [InlineData("https://:@gw.example.com/gateway", "gw.example.com")]
+    public void Validate_gatewayUrl含userInfo_拒绝(string url, string host)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl("  " + url + "  ", "serverRoot"));
+        Assert.Equal("serverRoot 不得含 user-info: " + host, ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Fact]
+    public void Validate_gatewayUrl含userInfo_消息不含凭据()
+    {
+        var ex = Assert.Throws<WopException>(() =>
+            ConfigValidator.ValidateGatewayUrl("https://user:pass@gw.example.com/gateway", "serverRoot"));
+        Assert.Equal("serverRoot 不得含 user-info: gw.example.com", ex.Message);
+        Assert.DoesNotContain("user:pass", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("https://user:pass@", "serverRoot 不得含 user-info")]
+    [InlineData("https://user:pass@/gateway", "serverRoot 不得含 user-info")]
+    [InlineData("https://u:p@", "serverRoot 不得含 user-info")]
+    [InlineData("https://@", "serverRoot 不是合法 URL")]
+    public void Validate_gatewayUrl无法解析_不回显地址(string url, string expected)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl(url, "serverRoot"));
+        Assert.Equal(expected, ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("https://gw.example.com:abc/gateway")]
+    [InlineData("gw.example.com/gateway")]
+    [InlineData("https:///gateway")]
+    [InlineData("https://gw.example.com:99999/gateway")]
+    [InlineData("https://gw example.com/gateway")]
+    [InlineData("https://[::1/gateway")]
+    [InlineData("https://")]
+    public void Validate_gatewayUrl解析失败_原串不含at_照旧回显原地址(string url)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl(url, "serverRoot"));
+        Assert.Equal("serverRoot 不是合法 URL: " + url, ex.Message);
+    }
+
+    [Theory]
+    [InlineData("https:/user:pw@host")]
+    [InlineData("https:///user:pw@host")]
+    [InlineData("https:/:pw@gateway")]
+    [InlineData("http:/user:pw@host")]
+    [InlineData("https:user:pw@host")]
+    public void Validate_gatewayUrl解析失败_原串含at_只报类别(string url)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl(url, "serverRoot"));
+        Assert.Equal("serverRoot 不是合法 URL", ex.Message);
+        Assert.DoesNotContain("pw", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("foo://", "serverRoot 须为 HTTPS 绝对 URL: foo://")]
+    [InlineData("foo:///user:pw@host", "serverRoot 须为 HTTPS 绝对 URL")]
+    public void Validate_gatewayUrl解析出空host_回显看原串是否含at(string url, string expected)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl(url, "serverRoot"));
+        Assert.Equal(expected, ex.Message);
+    }
+
+    [Fact]
+    public void Validate_gatewayUrl路径形态带凭据_不回显()
+    {
+        // Unix 下解析成 file scheme（host 为空），@ 不在 authority 里；Windows 直接判非法
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl("/user:pw@host", "serverRoot"));
+        Assert.True(ex.Message is "serverRoot 须为 HTTPS 绝对 URL" or "serverRoot 不是合法 URL", ex.Message);
+        Assert.DoesNotContain("@", ex.Message);
+        Assert.DoesNotContain("pw", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("http://user:pass@gw.example.com", "serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com/")]
+    [InlineData("http://user:pass@gw.example.com/gateway", "serverRoot 须为 HTTPS 绝对 URL: http://gw.example.com/gateway")]
+    [InlineData("https://user:pass@gw.example.com?x=1", "serverRoot 不得含 query 或 fragment: https://gw.example.com/?x=1")]
+    [InlineData("https://user:pass@gw.example.com/path?x=1", "serverRoot 不得含 query 或 fragment: https://gw.example.com/path?x=1")]
+    [InlineData("https://user:pass@gw.example.com/path#frag", "serverRoot 不得含 query 或 fragment: https://gw.example.com/path#frag")]
+    public void Validate_gatewayUrl其余拒绝_剥离userInfo回显(string url, string expected)
+    {
+        var ex = Assert.Throws<WopException>(() => ConfigValidator.ValidateGatewayUrl(url, "serverRoot"));
+        Assert.Equal(expected, ex.Message);
+        Assert.DoesNotContain("user:pass", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+    }
+
+    [Fact]
     public void ValidateApiPath_负例集()
     {
         Assert.Throws<WopException>(() => ConfigValidator.ValidateApiPath("  "));
