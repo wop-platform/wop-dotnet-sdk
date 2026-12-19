@@ -79,34 +79,42 @@ internal static class ConfigValidator
             raw.Transport);
     }
 
-    /// <summary>K20：HTTPS 绝对 URL，拒绝 query/fragment 与 user-info。</summary>
+    /// <summary>K20：HTTPS 绝对 URL，拒绝 query/fragment 与 user-info；拒绝消息不回显 user-info。</summary>
     internal static string ValidateGatewayUrl(string value, string fieldName)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw Config(fieldName + " 不是合法 URL: " + value);
+            throw Config(fieldName + " 不是合法 URL");
         }
 
         var trimmed = value.Trim();
         if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var uri))
         {
-            throw Config(fieldName + " 不是合法 URL: " + trimmed);
+            if (HasNonEmptyUserInfo(trimmed))
+            {
+                throw Config(fieldName + " 不得含 user-info");
+            }
+            throw Config(fieldName + " 不是合法 URL");
         }
+
+        var display = RedactUserInfo(trimmed, uri);
         if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
-            throw Config(fieldName + " 须为 HTTPS 绝对 URL: " + trimmed);
+            throw Config(fieldName + " 须为 HTTPS 绝对 URL: " + display);
         }
         if (!string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
         {
-            throw Config(fieldName + " 不得含 query 或 fragment: " + trimmed);
+            throw Config(fieldName + " 不得含 query 或 fragment: " + display);
         }
         if (!string.IsNullOrEmpty(uri.UserInfo))
         {
-            throw Config(fieldName + " 不得含 user-info: " + trimmed);
+            throw Config(string.IsNullOrEmpty(uri.Host)
+                ? fieldName + " 不得含 user-info"
+                : fieldName + " 不得含 user-info: " + uri.Host);
         }
         if (string.IsNullOrEmpty(uri.Host))
         {
-            throw Config(fieldName + " 不是合法 URL: " + trimmed);
+            throw Config(fieldName + " 不是合法 URL: " + display);
         }
 
         var path = uri.AbsolutePath;
@@ -122,6 +130,31 @@ internal static class ConfigValidator
         var portPart = uri.IsDefaultPort ? "" : ":" + uri.Port;
         var normalized = "https://" + uri.Host.ToLowerInvariant() + portPart + path;
         return normalized;
+    }
+
+    private static string RedactUserInfo(string trimmed, Uri uri)
+    {
+        if (string.IsNullOrEmpty(uri.UserInfo))
+        {
+            return trimmed;
+        }
+        return new UriBuilder(uri) { UserName = "", Password = "" }.Uri.AbsoluteUri;
+    }
+
+    // .NET Uri 拒绝无 host 的 user-info（如 https://user:pw@），解析失败时按 authority 判 user-info
+    private static bool HasNonEmptyUserInfo(string trimmed)
+    {
+        var schemeEnd = trimmed.IndexOf("://", StringComparison.Ordinal);
+        if (schemeEnd < 0)
+        {
+            return false;
+        }
+        var authorityStart = schemeEnd + 3;
+        var authorityEnd = trimmed.IndexOfAny(new[] { '/', '?', '#' }, authorityStart);
+        var authority = authorityEnd < 0
+            ? trimmed.Substring(authorityStart)
+            : trimmed.Substring(authorityStart, authorityEnd - authorityStart);
+        return authority.LastIndexOf('@') > 0;
     }
 
     /// <summary>§7.7 API path 语法校验。</summary>

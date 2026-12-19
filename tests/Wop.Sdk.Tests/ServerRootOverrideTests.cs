@@ -70,13 +70,29 @@ public class ServerRootOverrideTests
     public void 覆盖含userInfo_调用期拒绝且不发送()
     {
         var transport = new ScriptedTransport("ok");
-        var url = "https://user:pass@override.example.com/gateway";
+        var url = "https://user:pass@override.example.com:8443/gateway";
 
         var ex = Assert.Throws<WopException>(() =>
             Client(transport, new[] { Backup1 })
                 .Execute("POST", "/v1/order", Body(), SecurityLevel.L0, null, null, serverRoot: " " + url + " "));
 
-        Assert.Equal("serverRoot 不得含 user-info: " + url, ex.Message);
+        Assert.Equal("serverRoot 不得含 user-info: override.example.com", ex.Message);
+        Assert.DoesNotContain("user:pass", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
+        Assert.Empty(transport.Urls);
+    }
+
+    [Fact]
+    public void 覆盖含userInfo仅密码分隔符_拒绝且只报host()
+    {
+        var transport = new ScriptedTransport("ok");
+
+        var ex = Assert.Throws<WopException>(() =>
+            Client(transport, new[] { Backup1 })
+                .Execute("POST", "/v1/order", Body(), SecurityLevel.L0, null, null,
+                    serverRoot: "https://:@override.example.com/gateway"));
+
+        Assert.Equal("serverRoot 不得含 user-info: override.example.com", ex.Message);
         Assert.Empty(transport.Urls);
     }
 

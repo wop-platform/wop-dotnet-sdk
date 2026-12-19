@@ -125,8 +125,9 @@ public class WopConfigLoaderTests
     public void Load_serverRoot含userInfo_拒绝()
     {
         var ex = Assert.Throws<WopException>(() =>
-            WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://user:pass@gw.example.com/gateway"))));
-        Assert.Contains("serverRoot 不得含 user-info", ex.Message);
+            WopConfigLoader.Load(WriteTempConfig(ValidConfigJson("https://user:pass@gw.example.com:8443/gateway"))));
+        Assert.Equal("serverRoot 不得含 user-info: gw.example.com", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
     }
 
     [Fact]
@@ -136,7 +137,8 @@ public class WopConfigLoaderTests
             "\"expiredSeconds\": 1800",
             "\"backupServerRoots\": [\"https://b.example.com/gateway\", \"https://user:pass@b2.example.com/gateway\"],\n  \"expiredSeconds\": 1800");
         var ex = Assert.Throws<WopException>(() => WopConfigLoader.Load(WriteTempConfig(json)));
-        Assert.Contains("backupServerRoots[1] 不得含 user-info", ex.Message);
+        Assert.Equal("backupServerRoots[1] 不得含 user-info: b2.example.com", ex.Message);
+        Assert.DoesNotContain("pass", ex.Message);
     }
 
     [Fact]
