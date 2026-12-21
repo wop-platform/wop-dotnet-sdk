@@ -160,7 +160,12 @@ public sealed class WopClient
     /// 身份（头缺席，行为与旧版逐字节一致，AC-20）。值须为可打印 ASCII、无内部空白、
     /// trim 后 ≤ 128 字符，违规构造即拒。</summary>
     public RequestDraft BuildRequest(string method, string path, byte[]? body, SecurityLevel level,
-        string? requestId, string? subMchId)
+        string? requestId, string? subMchId) =>
+        BuildRequest(method, path, body, level, requestId, subMchId, null, null);
+
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public RequestDraft BuildRequest(string method, string path, byte[]? body, SecurityLevel level,
+        string? requestId, string? subMchId, string? apiEnv, int? apiVer)
     {
         var upperMethod = (method ?? "").Trim().ToUpperInvariant();
         if (upperMethod.Length == 0)
@@ -168,6 +173,18 @@ public sealed class WopClient
             throw new WopException(WopErrorCode.Config, "HTTP method 为空");
         }
         ConfigValidator.ValidateApiPath(path ?? "");
+        if (apiEnv != null && apiVer.HasValue)
+        {
+            throw new WopException(WopErrorCode.Config, "apiEnv 和 apiVer 不能同时设置");
+        }
+        if (apiEnv != null && apiEnv != "prod" && apiEnv != "gray" && apiEnv != "draft")
+        {
+            throw new WopException(WopErrorCode.Config, "apiEnv 仅支持 prod、gray、draft");
+        }
+        if (apiVer <= 0)
+        {
+            throw new WopException(WopErrorCode.Config, "apiVer 必须是正整数");
+        }
         // 附录 I/I2：requestId 构造即校验（fail-fast，不延迟到发送前）
         var resolvedRequestId = RequestId.Resolve(requestId);
         // ISV D-13：subMchId 同样构造即校验
@@ -224,6 +241,14 @@ public sealed class WopClient
         // 商户未传（含 trim 后为空）→ 缺省生成，最终头恒存在
         var effectiveRequestId = resolvedRequestId ?? RequestId.Generator();
         outHeaders[WopHeaders.RequestId] = effectiveRequestId;
+        if (apiEnv != null)
+        {
+            outHeaders["x-wop-api-env"] = apiEnv;
+        }
+        if (apiVer.HasValue)
+        {
+            outHeaders["x-wop-api-ver"] = apiVer.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
         // 附录 I/I3 日志义务：出向构造点打印最终透传头值（非敏感，豁免脱敏），供网关 AccessLog 关联排查
         var logLine = WopHeaders.RequestId + "=" + effectiveRequestId + " " + upperMethod + " " + path;
         if (OutboundLogger != null)
@@ -301,13 +326,18 @@ public sealed class WopClient
     /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?,string?)"/>；
     /// serverRoot 非空白时本笔覆盖网关地址（K3：候选集整组替换、关闭 Failover）。</summary>
     public VerifyResult Execute(string method, string path, byte[]? body, SecurityLevel level,
-        string? requestId, string? subMchId, string? serverRoot)
+        string? requestId, string? subMchId, string? serverRoot) =>
+        Execute(method, path, body, level, requestId, subMchId, serverRoot, null, null);
+
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public VerifyResult Execute(string method, string path, byte[]? body, SecurityLevel level,
+        string? requestId, string? subMchId, string? serverRoot, string? apiEnv, int? apiVer)
     {
         if (_transport == null)
         {
             throw new WopException(WopErrorCode.Config, "未配置传输层，请使用 FromConfig 或 DefaultClient");
         }
-        var draft = BuildRequest(method, path, body, level, requestId, subMchId);
+        var draft = BuildRequest(method, path, body, level, requestId, subMchId, apiEnv, apiVer);
         var response = SendWithFailover(draft, _transport!, serverRoot);
         EnsureSuccessStatus(response);
         return Verify(draft.Method, draft.Path, response.Headers, response.Body);
@@ -334,13 +364,19 @@ public sealed class WopClient
     /// serverRoot 非空白时本笔覆盖网关地址（K3：候选集整组替换、关闭 Failover）。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
         string method, string path, byte[]? body, SecurityLevel level, string? requestId, string? subMchId,
-        string? serverRoot)
+        string? serverRoot) =>
+        Execute(transport, method, path, body, level, requestId, subMchId, serverRoot, null, null);
+
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, byte[]? body, SecurityLevel level, string? requestId, string? subMchId,
+        string? serverRoot, string? apiEnv, int? apiVer)
     {
         if (transport == null)
         {
             throw new WopException(WopErrorCode.Config, "transport 为空");
         }
-        var draft = BuildRequest(method, path, body, level, requestId, subMchId);
+        var draft = BuildRequest(method, path, body, level, requestId, subMchId, apiEnv, apiVer);
         // 与实例 transport 同口径：配置了备用网关就参与 Failover（§7.3）
         var response = SendWithFailover(draft, transport, serverRoot);
         EnsureSuccessStatus(response);
@@ -573,6 +609,11 @@ public sealed class WopClient
         string? requestId, string? subMchId) =>
         BuildRequest(method, path, RequestBody.Encode(body), level, requestId, subMchId);
 
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public RequestDraft BuildRequest(string method, string path, object? body, SecurityLevel level,
+        string? requestId, string? subMchId, string? apiEnv, int? apiVer) =>
+        BuildRequest(method, path, RequestBody.Encode(body), level, requestId, subMchId, apiEnv, apiVer);
+
     /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
     public VerifyResult Execute(string method, string path, object? body, SecurityLevel level) =>
         Execute(method, path, RequestBody.Encode(body), level);
@@ -591,6 +632,11 @@ public sealed class WopClient
     public VerifyResult Execute(string method, string path, object? body, SecurityLevel level,
         string? requestId, string? subMchId, string? serverRoot) =>
         Execute(method, path, RequestBody.Encode(body), level, requestId, subMchId, serverRoot);
+
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public VerifyResult Execute(string method, string path, object? body, SecurityLevel level,
+        string? requestId, string? subMchId, string? serverRoot, string? apiEnv, int? apiVer) =>
+        Execute(method, path, RequestBody.Encode(body), level, requestId, subMchId, serverRoot, apiEnv, apiVer);
 
     /// <summary>语义同 <see cref="Execute(IWopTransport,string,string,byte[],SecurityLevel)"/>，body 为对象时本地编码。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
@@ -613,6 +659,12 @@ public sealed class WopClient
         string method, string path, object? body, SecurityLevel level, string? requestId, string? subMchId,
         string? serverRoot) =>
         Execute(transport, method, path, RequestBody.Encode(body), level, requestId, subMchId, serverRoot);
+
+    /// <summary>可按环境或版本号二选一路由，两项均不入签。</summary>
+    public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, object? body, SecurityLevel level, string? requestId, string? subMchId,
+        string? serverRoot, string? apiEnv, int? apiVer) =>
+        Execute(transport, method, path, RequestBody.Encode(body), level, requestId, subMchId, serverRoot, apiEnv, apiVer);
 }
 
 /// <summary>WopClient 构建器（spec §2 概念 API 的 .NET 惯用映射）。

@@ -9,6 +9,44 @@ public class SubMchIdTests
 {
     static WopClient Client() => WopClientTests.RsaBuilder().Build();
 
+    [Theory]
+    [InlineData("prod", null)]
+    [InlineData("gray", null)]
+    [InlineData("draft", null)]
+    [InlineData(null, 1)]
+    [InlineData(null, int.MaxValue)]
+    [InlineData(null, null)]
+    public void ApiRouteIsUnsigned(string? env, int? ver)
+    {
+        var transport = new CapturingTransport();
+        var client = WopClientTests.RsaBuilder().WithClock(() => 1774340000000L).WithNonce(() => "fixed").Build(transport);
+        client.Execute("GET", "/api/query", null, SecurityLevel.L0, null, null, null, env, ver);
+        var draft = transport.Draft!;
+        Assert.Equal(env, draft.Headers.TryGetValue("x-wop-api-env", out var value) ? value : null);
+        Assert.Equal(ver?.ToString(), draft.Headers.TryGetValue("x-wop-api-ver", out var version) ? version : null);
+        Assert.DoesNotContain("x-wop-api-env", SignedNames(draft));
+        Assert.DoesNotContain("x-wop-api-ver", SignedNames(draft));
+        AssertSignatureValid(client, draft);
+
+        client.Execute(transport, "GET", "/api/query", null, SecurityLevel.L0);
+        Assert.False(transport.Draft!.Headers.ContainsKey("x-wop-api-env"));
+        Assert.False(transport.Draft.Headers.ContainsKey("x-wop-api-ver"));
+        Assert.Equal(draft.Headers[WopHeaders.Sign], transport.Draft.Headers[WopHeaders.Sign]);
+    }
+
+    [Theory]
+    [InlineData("draft", 8)]
+    [InlineData("GRAY", null)]
+    [InlineData(null, -1)]
+    [InlineData("test", null)]
+    [InlineData("", null)]
+    [InlineData(null, 0)]
+    public void ApiRouteRejectsInvalidOptions(string? env, int? ver)
+    {
+        Assert.Throws<WopException>(() =>
+            Client().BuildRequest("GET", "/api/query", null, SecurityLevel.L0, null, null, env, ver));
+    }
+
     static string[] SignedNames(RequestDraft draft) =>
         SignHeader.Parse(draft.Headers[WopHeaders.Sign]).SignedHeaders.ToArray();
 
