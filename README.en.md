@@ -55,10 +55,10 @@ if (result.Ok)
 
 Merchants with access to the API can select one route per request.
 
-- Choose `prod`, `gray`, or `draft` with `x-wop-api-env`. Example: `client.Execute("POST", path, body, SecurityLevel.L0, null, null, null, apiEnv: "draft", apiVer: null)`.
-- Choose a version number from 1 to 2147483647 with `x-wop-api-ver`. Use the API version number, not the database ID. Example: `client.Execute("POST", path, body, SecurityLevel.L0, null, null, null, apiEnv: null, apiVer: 8)`.
+- Choose `prod`, `gray`, or `draft` with `x-wop-api-env`. Example: `client.Request("POST", path, body, SecurityLevel.L0).ApiEnv(ApiEnvironment.Draft).Execute()`.
+- Choose a version number from 1 to 2147483647 with `x-wop-api-ver`. Use the API version number, not the database ID. Example: `client.Request("POST", path, body, SecurityLevel.L0).ApiVer(8).Execute()`.
 
-The SDK adds the selected header after signing. Neither header is signed. Setting both options fails before sending. Omit both for default routing. The gateway URL and API path stay the same.
+The SDK adds the selected header after signing. Neither header is signed. Set request options before choosing a route. After choosing a route, call `Build()` or `Execute()`. Omit both for default routing. The gateway URL and API path stay the same.
 
 ## ISV Sub-Merchant Identity (ISV D-13)
 

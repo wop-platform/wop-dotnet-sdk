@@ -20,7 +20,10 @@ public class SubMchIdTests
     {
         var transport = new CapturingTransport();
         var client = WopClientTests.RsaBuilder().WithClock(() => 1774340000000L).WithNonce(() => "fixed").Build(transport);
-        client.Execute("GET", "/api/query", null, SecurityLevel.L0, null, null, null, env, ver);
+        var builder = client.Request("GET", "/api/query", null, SecurityLevel.L0);
+        WopRequest request = env != null ? builder.ApiEnv(Enum.Parse<ApiEnvironment>(env, true))
+            : ver.HasValue ? builder.ApiVer(ver.Value) : builder;
+        request.Execute();
         var draft = transport.Draft!;
         Assert.Equal(env, draft.Headers.TryGetValue("x-wop-api-env", out var value) ? value : null);
         Assert.Equal(ver?.ToString(), draft.Headers.TryGetValue("x-wop-api-ver", out var version) ? version : null);
@@ -34,17 +37,31 @@ public class SubMchIdTests
         Assert.Equal(draft.Headers[WopHeaders.Sign], transport.Draft.Headers[WopHeaders.Sign]);
     }
 
-    [Theory]
-    [InlineData("draft", 8)]
-    [InlineData("GRAY", null)]
-    [InlineData(null, -1)]
-    [InlineData("test", null)]
-    [InlineData("", null)]
-    [InlineData(null, 0)]
-    public void ApiRouteRejectsInvalidOptions(string? env, int? ver)
+    [Fact]
+    public void ApiRouteRejectsInvalidOptions()
     {
-        Assert.Throws<WopException>(() =>
-            Client().BuildRequest("GET", "/api/query", null, SecurityLevel.L0, null, null, env, ver));
+        var builder = Client().Request("GET", "/api/query", null, SecurityLevel.L0);
+        Assert.Throws<WopException>(() => builder.ApiEnv((ApiEnvironment)99));
+        Assert.Throws<WopException>(() => builder.ApiVer(-1));
+        Assert.Throws<WopException>(() => builder.ApiVer(0));
+    }
+
+    [Fact]
+    public void RouteSelectionCapturesOptionsWithoutChangingBuilder()
+    {
+        var builder = Client().Request("POST", "/api/query", new { id = 1 }, SecurityLevel.L0)
+            .RequestId("first").SubMchId("merchant");
+        var draft = builder.ApiEnv(ApiEnvironment.Draft);
+        var transport = new CapturingTransport();
+        builder.RequestId("second").ApiVer(8).Execute(transport);
+        Assert.Equal("8", transport.Draft!.Headers["x-wop-api-ver"]);
+        Assert.False(transport.Draft.Headers.ContainsKey("x-wop-api-env"));
+        var headers = draft.Build().Headers;
+        Assert.Equal("first", headers[WopHeaders.RequestId]);
+        Assert.Equal("merchant", headers[WopHeaders.SubMchId]);
+        Assert.Equal("draft", headers["x-wop-api-env"]);
+        Assert.False(headers.ContainsKey("x-wop-api-ver"));
+        Assert.False(builder.Build().Headers.ContainsKey("x-wop-api-ver"));
     }
 
     static string[] SignedNames(RequestDraft draft) =>
