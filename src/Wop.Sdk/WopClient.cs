@@ -96,6 +96,10 @@ public sealed class WopClient
     /// <summary>创建构建器。</summary>
     public static WopClientBuilder Builder() => new();
 
+    /// <summary>创建单次请求，可在构建或执行前选择一个路由。</summary>
+    public WopRequestBuilder Request(string method, string path, object? body, SecurityLevel level) =>
+        new(this, method, path, body, level);
+
     /// <summary>惰性：loadDefault → 传输发现 → 构造；缓存复用（K15）。</summary>
     public static WopClient DefaultClient()
     {
@@ -160,7 +164,11 @@ public sealed class WopClient
     /// 身份（头缺席，行为与旧版逐字节一致，AC-20）。值须为可打印 ASCII、无内部空白、
     /// trim 后 ≤ 128 字符，违规构造即拒。</summary>
     public RequestDraft BuildRequest(string method, string path, byte[]? body, SecurityLevel level,
-        string? requestId, string? subMchId)
+        string? requestId, string? subMchId) =>
+        BuildRequest(method, path, body, level, requestId, subMchId, null);
+
+    internal RequestDraft BuildRequest(string method, string path, byte[]? body, SecurityLevel level,
+        string? requestId, string? subMchId, (string Name, string Value)? route)
     {
         var upperMethod = (method ?? "").Trim().ToUpperInvariant();
         if (upperMethod.Length == 0)
@@ -224,6 +232,10 @@ public sealed class WopClient
         // 商户未传（含 trim 后为空）→ 缺省生成，最终头恒存在
         var effectiveRequestId = resolvedRequestId ?? RequestId.Generator();
         outHeaders[WopHeaders.RequestId] = effectiveRequestId;
+        if (route is { } header)
+        {
+            outHeaders[header.Name] = header.Value;
+        }
         // 附录 I/I3 日志义务：出向构造点打印最终透传头值（非敏感，豁免脱敏），供网关 AccessLog 关联排查
         var logLine = WopHeaders.RequestId + "=" + effectiveRequestId + " " + upperMethod + " " + path;
         if (OutboundLogger != null)
@@ -301,13 +313,17 @@ public sealed class WopClient
     /// <summary>语义同 <see cref="Execute(string,string,byte[],SecurityLevel,string?,string?)"/>；
     /// serverRoot 非空白时本笔覆盖网关地址（K3：候选集整组替换、关闭 Failover）。</summary>
     public VerifyResult Execute(string method, string path, byte[]? body, SecurityLevel level,
-        string? requestId, string? subMchId, string? serverRoot)
+        string? requestId, string? subMchId, string? serverRoot) =>
+        Execute(method, path, body, level, requestId, subMchId, serverRoot, null);
+
+    internal VerifyResult Execute(string method, string path, byte[]? body, SecurityLevel level,
+        string? requestId, string? subMchId, string? serverRoot, (string Name, string Value)? route)
     {
         if (_transport == null)
         {
             throw new WopException(WopErrorCode.Config, "未配置传输层，请使用 FromConfig 或 DefaultClient");
         }
-        var draft = BuildRequest(method, path, body, level, requestId, subMchId);
+        var draft = BuildRequest(method, path, body, level, requestId, subMchId, route);
         var response = SendWithFailover(draft, _transport!, serverRoot);
         EnsureSuccessStatus(response);
         return Verify(draft.Method, draft.Path, response.Headers, response.Body);
@@ -334,13 +350,18 @@ public sealed class WopClient
     /// serverRoot 非空白时本笔覆盖网关地址（K3：候选集整组替换、关闭 Failover）。</summary>
     public (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
         string method, string path, byte[]? body, SecurityLevel level, string? requestId, string? subMchId,
-        string? serverRoot)
+        string? serverRoot) =>
+        Execute(transport, method, path, body, level, requestId, subMchId, serverRoot, null);
+
+    internal (VerifyResult Result, TransportResponse Response) Execute(IWopTransport transport,
+        string method, string path, byte[]? body, SecurityLevel level, string? requestId, string? subMchId,
+        string? serverRoot, (string Name, string Value)? route)
     {
         if (transport == null)
         {
             throw new WopException(WopErrorCode.Config, "transport 为空");
         }
-        var draft = BuildRequest(method, path, body, level, requestId, subMchId);
+        var draft = BuildRequest(method, path, body, level, requestId, subMchId, route);
         // 与实例 transport 同口径：配置了备用网关就参与 Failover（§7.3）
         var response = SendWithFailover(draft, transport, serverRoot);
         EnsureSuccessStatus(response);

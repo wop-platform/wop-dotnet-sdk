@@ -51,6 +51,15 @@ if (result.Ok)
 }
 ```
 
+## 指定 API 环境或版本
+
+已获 API 授权的商户可为单次请求选择以下一项。
+
+- 按环境调用时，`x-wop-api-env` 可选 `prod`、`gray`、`draft`。例如 `client.Request("POST", path, body, SecurityLevel.L0).ApiEnv(ApiEnvironment.Draft).Execute()`。
+- 按版本调用时，`x-wop-api-ver` 使用 API 业务版本号（1 至 2147483647），请勿填写版本记录 ID。例如 `client.Request("POST", path, body, SecurityLevel.L0).ApiVer(8).Execute()`。
+
+SDK 在签名完成后追加所选请求头，两个头均不参与签名。请在选择路由前设置请求选项。选择后可调用 `Build()` 或 `Execute()`，省略路由选择时沿用默认路由。网关地址和 API 路径保持不变。
+
 ## ISV 子商户身份（ISV D-13）
 
 代子商户调用业务 API 时，按请求传 `subMchId`（值 = 子商户 `plf_co_id`）：
